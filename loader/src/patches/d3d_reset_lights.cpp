@@ -15,8 +15,10 @@
  * the ice lose the blue light first).
  *
  * Mechanism: a BEFORE handler on CGxDeviceD3d::ReleaseForReset, which the
- * game calls with 0 right before Reset, disables lights 0-7 through
- * IDirect3DDevice9::LightEnable. Disabling frees a light's slot in wined3d,
+ * game calls with 0 right before Reset, disables lights 0-7 through the
+ * device's LightEnable: IDirect3DDevice9's on 1.27a and 1.27b,
+ * IDirect3DDevice8's before (its vtable slot is the build's
+ * IDirect3DDevice.vtable.LightEnable; wined3d under both). Disabling frees a light's slot in wined3d,
  * so Reset has nothing to leak; RestoreState enables them again afterwards
  * as usual. The game's own light cache is cleared by ReleaseForReset itself,
  * so it doesn't go stale. The teardown calls it with 1 (release_textures)
@@ -37,12 +39,13 @@
 namespace tome::patches {
 namespace {
 
-// IDirect3DDevice9::LightEnable (vtable slot 53).
+// IDirect3DDevice9::LightEnable (slot 53) or IDirect3DDevice8::LightEnable
+// (slot 46): the same arguments.
 using LightEnableFn = long(__stdcall*)(void* device, uint32_t index, int enable);
-constexpr size_t kLightEnableSlot = 53;
 constexpr uint32_t kGameLights = 8;  // RestoreState sets lights 0-7
 
 uint32_t g_device_offset = 0;
+uint32_t g_light_enable_slot = 0;  // a byte offset in the device's vtable
 
 // BEFORE CGxDeviceD3d::ReleaseForReset(this, release_textures).
 void TOME_CALL on_release_for_reset(tome_mod*, tome_hook_call* call, void*) {
@@ -52,12 +55,14 @@ void TOME_CALL on_release_for_reset(tome_mod*, tome_hook_call* call, void*) {
     if (!self) return;
     void* device = *reinterpret_cast<void* const*>(self + g_device_offset);
     if (!device) return;
-    auto light_enable = reinterpret_cast<LightEnableFn>((*reinterpret_cast<void***>(device))[kLightEnableSlot]);
+    const char* vtable = *reinterpret_cast<const char* const*>(device);
+    auto light_enable = *reinterpret_cast<const LightEnableFn*>(vtable + g_light_enable_slot);
     for (uint32_t i = 0; i < kGameLights; ++i) light_enable(device, i, 0);
 }
 
 bool install_d3d_reset_lights(uintptr_t, const BuildMappings& build, const Variant&, std::string& report) {
     g_device_offset = build.d3d.device_offset;
+    g_light_enable_slot = build.d3d.light_enable_slot;
     std::string error;
     hooks::Target* release = hooks::find_or_install("CGxDeviceD3d::ReleaseForReset", error);
     if (!release) {
@@ -72,7 +77,8 @@ bool install_d3d_reset_lights(uintptr_t, const BuildMappings& build, const Varia
     return true;
 }
 
-const char* const kSymbols[] = {"CGxDeviceD3d::ReleaseForReset", "CGxDeviceD3d.d3d_device", nullptr};
+const char* const kSymbols[] = {"CGxDeviceD3d::ReleaseForReset", "CGxDeviceD3d.d3d_device",
+                                "IDirect3DDevice.vtable.LightEnable", nullptr};
 
 } // namespace
 

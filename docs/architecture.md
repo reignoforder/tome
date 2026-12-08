@@ -8,8 +8,11 @@ How the loader works today. For plans see `ROADMAP.md`, for game internals
 ```
 CMakeLists.txt            top level: options, MinGW stdio, subprojects
 cmake/                    i686 MinGW toolchain (forwards to sdk/cmake/; sets Wine as the test runner),
-                          embed_mappings.cmake
+                          embed_mappings.cmake, embed_languages.cmake
 mappings/                 the mapping database: one JSON file per game build
+docs/                     this documentation, an mdBook (book.toml, docs/SUMMARY.md; make book)
+lang/                     translations of Tome's interface, one catalog per language
+                          (docs/translating.md); drafts/, if there, not compiled in
 loader/
   src/core/               portable logic, no Windows APIs, unit-tested
     json.*                JSON DOM parser and serializer
@@ -31,6 +34,9 @@ loader/
     x86.*                 instruction length decoder; moves a function's first instructions
     pe.*                  lays out a PE file like the loader (for the test)
     embedded_mappings.h   mappings/*.json compiled in (generated .cpp)
+    i18n.*                translations: catalogs, plural rules, the language to use, tr()
+    embedded_languages.h  lang/*.json compiled in (generated .cpp)
+    font_coverage.*       a font's Unicode cmap: which letters it has (fuzzed), the font for a catalog
     mpq.*                 MPQ v1 writer (overlay archives), streaming for large ones
     package.*             .tome packages: names, unpacked folder names, layout check
     zip.*                 zip reader for .tome packages: directory, inflate, CRC, safe names,
@@ -89,6 +95,7 @@ loader/
     events.*              game events, screens and chat commands (Tome's own hooks)
     handshake.*           the multiplayer handshake in the lobby and in games
     mod_menu.*            the mod menu on the main menu and in the Esc menu (frames, hooks, animation)
+    ui_font.*             a font with the current language's letters for Tome's own frames
     settings_api.*        the settings part of the API (values live in the mod manager)
     keybinds.*            keybinds: the keyboard hook, tome/keybinds.json, the API
     popups.*              the popup queue and its frames on the current screen; the API
@@ -234,6 +241,22 @@ logs each error with the symbol's name.
   finds it by the loaded DLL's header (`find_blizzard_ax_by_header`) and
   checks it with `verify_loaded_module`. A module Tome doesn't know is an
   error.
+- A symbol's own `"module": "war3.exe"` (functions and data in game.dll's
+  files only) puts its RVA in War3.exe: before 1.22a much of the engine
+  (the UI timers, the 2D conversions, the graphics device, Miles) is
+  War3.exe's code, which game.dll imports by ordinal. War3.exe has no
+  relocations, so it always loads at `0x400000`. `symbol_base` (mappings.h)
+  gives the base an address counts from; hooks and mods' `resolve` go
+  through it, and `verify_loaded_build` checks such symbols' `bytes`
+  against the loaded War3.exe. `bind_build` refuses them: the fields of
+  `BuildMappings` are game.dll RVAs. game.dll's `jmp [import]` thunks to
+  War3.exe stay game.dll symbols (calling one works; hooking one catches
+  only game.dll's callers).
+- `"is"` on a data symbol (a vtable) lists its classes, its own first,
+  then the ones it derives from. Builds before 1.22a have no RTTI, so
+  Tome's frame class checks (`frames.cpp` `is_a`, `class_of`) read these
+  lists there; `tools/re/port_mappings.py` writes them from the source
+  build's RTTI for every class deriving from CLayoutFrame.
 - Names are stable across builds: `Class::Method` for functions,
   `Class.field` / `Class.vtable.Method` for offsets, `Thing.call.where` for
   call sites.
@@ -515,7 +538,7 @@ develop one. `core/package.*`, `core/zip.*` (portable, unit-tested) and
   loaded from it) goes on a later refresh. Partial folders of another
   running process are left alone.
 - **Same id:** a folder and a package with the same id: the package gets the
-  error "the folder <f> has the same id and is used instead", so a mod can
+  error "the folder \<f\> has the same id and is used instead", so a mod can
   be worked on while it's also installed packed. Two packages with one id
   are a duplicate id, as two folders are.
 - **Watching:** the fingerprint covers each `.tome`'s name, size and time;
@@ -1026,7 +1049,7 @@ ship it as a mod.
   AFTER priority so it wraps mods' handlers.
 - **The player can.** Each patch has a setting in Tome > Settings,
   `patch.<name>` (on by default; `core/tome_settings.*` `with_patches`, after
-  Tome's other settings, titled "Patch: <name>" with the patch's summary;
+  Tome's other settings, titled "Patch: \<name\>" with the patch's summary;
   none for a patch with a setting of its own name, widescreen),
   and `-tomenopatch=<name>[,<name>...]` (any case, repeatable, `all` for
   every patch; `command_line::list_values`) turns patches off for one start.
@@ -1049,7 +1072,9 @@ ship it as a mod.
   path-sanitizer) desyncs a game when players differ on it. Each one not in
   force joins the handshake's set like a required mod,
   `patch:<name> off #0` (`handshake::patch_not_in_force`; the `:` keeps it
-  apart from mod ids), so the host refuses to start and the in-game report
+  apart from mod ids), so the host refuses to start (one skipped as not for
+  this build, `Outcome::not_for_build`, counts as in force: every player
+  is on the same build, and it hasn't the bug) and the in-game report
   names the player. A host with such a patch off also waits for an answer
   from players without Tome, as with a required mod; a client with one off
   sends its set to a quiet host unasked (below). A player without Tome
@@ -1082,8 +1107,8 @@ ship it as a mod.
   struct of what it does differently (`params`), or a `skip` reason when the
   patch isn't for those builds. The manager picks the variant naming the
   running build, else the default (no builds); without one the patch is
-  skipped as "not for <build>", and a `skip` variant logs "not for <build>:
-  <reason>". `install` gets the chosen variant. Today: memhack-guard's
+  skipped as "not for \<build\>", and a `skip` variant logs "not for \<build\>:
+  \<reason\>". `install` gets the chosen variant. Today: memhack-guard's
   constructor (`JassLocalVarDesc::ctor`, or on 1.26a the shared
   `JassVarDesc::ctor` with the kind as an argument), blp-guard's header-copy
   site (1.27b's 7 bytes, 1.26a's 9 with a `mov edi,eax` it keeps), and
@@ -1445,8 +1470,9 @@ report on both sides and in a replay; in `make e2e` since 2026-11-02
   second list), and feeds `handshake::Lobby`:
   - the host, if it has required mods, sends each player who joins its set
     as lobby chat lines (`[Tome] Required mods 1/1: hello 1.0.0 #1a2b3c4d`,
-    split under 250 bytes) through `NetSendLobbyEvent` to that player only,
-    and again to everyone when its set changes (also "none" to players it
+    split under 250 bytes) through `NetSendLobbyEvent` (on 1.21b, a
+    message built as the game builds it, `NetSendLobbyMessage`) to that
+    player only, and again to everyone when its set changes (also "none" to players it
     told before). A host without required mods sends nothing, so players
     without Tome see nothing;
   - a client answers each player who sent it a set (`[Tome] My mods 1/1:
@@ -2085,6 +2111,37 @@ fake's `FakeShadeSetVersion`), and `host_shade_*built_code*` and
   `CEditBox::GetText`). What's typed is saved on Enter, and before any
   other click or Esc on the panel. Tome doesn't overwrite a box while it
   has the keyboard focus.
+
+### The language
+
+Tome's own text (the menu, its settings, the restart prompt) goes through
+`i18n::tr` with the English text as the key (`core/i18n.h`;
+`docs/translating.md`). `language.cpp` reads the catalogs in DllMain, the
+built-in ones (`lang/*.json`) and the player's (`tome/lang/*.json`, which
+replace a built-in one of their language), before Tome's settings: the
+Language setting (`language`, first in Tome > Settings) chooses among them,
+`auto` by Windows' display languages. Each change of the setting sets the
+catalog in use (`i18n::set_current`, any thread; old catalogs are kept, so
+text being read stays valid) and the menu shows it from its next page. The
+Mods buttons' label is set at each render. Logs stay English.
+
+The game draws a frame's text in the font its definition names (a skin
+key: `FrameFont "MasterFont"` is `Fonts\FRIZQT__.TTF` on the English game)
+and leaves out every character that font has no glyph for, so Russian and
+Chinese came out as empty labels. `ui_font.cpp` points the frame
+definitions' skin lookup (`FrameDef::SkinString`'s call to
+`Skin::GetString`) at a check: while Tome makes its own frames
+(`ui_font::Scope`, around `frames::create` in `mod_menu.cpp` and
+`popups.cpp`), a font file the skin names becomes the first font in the
+game's files that has every letter of the current catalog
+(`core/font_coverage.h` reads their cmaps through Storm, once): Nimrod MT
+for Russian, Song Light for Chinese. If the skin's font has them all
+(English, German, or a localized game whose own font has them), nothing
+changes, and the game's own frames never change. After a change of
+language, the menu gives its text frames the new font at their own sizes
+(`CTextFrame::SetFont`, as the game's own SetScale does), on its next page.
+The Language setting shows a language's own name only if the current font
+has its letters ("Russian" on the English font, not "Русский").
 
 ## Keybinds
 

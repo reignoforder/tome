@@ -12,6 +12,7 @@ add_executable(tome_tests
     test_crash_report.cpp
     test_debug_script.cpp
     test_desync.cpp
+    test_font_coverage.cpp
     test_frames.cpp
     test_game_clock.cpp
     test_game_lock.cpp
@@ -21,6 +22,7 @@ add_executable(tome_tests
     test_hash.cpp
     test_hash_cache.cpp
     test_hooks.cpp
+    test_i18n.cpp
     test_intermod.cpp
     test_jass.cpp
     test_json.cpp
@@ -210,6 +212,17 @@ if(Python3_FOUND)
     # Release signatures: the same message and signature as test_update_check.cpp.
     add_test(NAME tome_release_sign_selftest
         COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_SOURCE_DIR}/tools/release_sign.py" selftest)
+    # The catalogs in lang/ match the texts in the code (docs/translating.md).
+    add_test(NAME tome_i18n_catalogs
+        COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_SOURCE_DIR}/tools/i18n.py" check --strict)
+    # Each mapped function's signature pops what its code's `ret N` pops, on
+    # every build in input/ (tools/re/check_rets.py). Skipped (77) without
+    # capstone or without the game's files.
+    add_test(NAME tome_mapping_rets
+        COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_SOURCE_DIR}/tools/re/check_rets.py" --all "${CMAKE_SOURCE_DIR}")
+    set_tests_properties(tome_mapping_rets PROPERTIES SKIP_RETURN_CODE 77)
+    # The book's pages are all in docs/SUMMARY.md and their links lead somewhere.
+    add_test(NAME tome_book_links COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_SOURCE_DIR}/tools/check-book.py")
     # Every source file says its license (tools/spdx.py lists them with git).
     find_package(Git QUIET)
     if(Git_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
@@ -239,7 +252,9 @@ target_compile_definitions(tome_game_tests PRIVATE
     TOME_TEST_GAME_DIR="${TOME_GAME_DIR}"
 )
 target_compile_options(tome_game_tests PRIVATE -Wall -Wextra -fno-exceptions -fno-rtti)
-target_link_options(tome_game_tests PRIVATE -static)
+# Away from 0x400000: before 1.22a game.dll imports from War3.exe, which has
+# no relocations and loads only there.
+target_link_options(tome_game_tests PRIVATE -static -Wl,--image-base,0x20000000)
 add_dependencies(tome_game_tests hook_a hook_b crash)
 add_test(NAME tome_game_tests COMMAND tome_game_tests)
 

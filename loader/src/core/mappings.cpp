@@ -154,17 +154,31 @@ public:
             return;
         }
 
-        static const char* const kAllowed[] = {"kind", "rva", "value", "conv", "sig", "bytes", "size", "target", "doc"};
+        static const char* const kAllowed[] = {"kind", "rva",    "value",  "conv", "sig",
+                                               "bytes", "size", "target", "doc",  "is", "module"};
         for (const auto& [key, value] : entry.members()) {
             bool allowed = false;
             for (const char* a : kAllowed) allowed = allowed || key == a;
             if (!allowed) error(where + ": unknown field \"" + key + "\"");
         }
 
+        if (entry.find("module")) {
+            const std::string* module = string_field(entry, "module", where, true);
+            if (module && (*module != "war3.exe" || out_.module != "game.dll" ||
+                           (sym.kind != Kind::Function && sym.kind != Kind::Data && sym.kind != Kind::Import))) {
+                error(where + ": \"module\" can only be \"war3.exe\", on a function, data or import symbol of "
+                              "game.dll");
+            } else if (module) {
+                sym.module = *module;
+            }
+        }
+        // The image's size bounds the file's own module only.
+        const uint32_t size_of_image = sym.module.empty() ? out_.size_of_image : 0;
+
         if (has_rva(sym.kind)) {
             if (entry.find("value")) error(where + ": a " + *kind + " has an \"rva\", not a \"value\"");
             if (!u32_field(entry, "rva", where, sym.value)) return;
-            if (sym.value == 0 || (out_.size_of_image && sym.value >= out_.size_of_image)) {
+            if (sym.value == 0 || (size_of_image && sym.value >= size_of_image)) {
                 error(where + ": rva is outside the image");
             }
         } else {
@@ -182,6 +196,26 @@ public:
             if (const std::string* sig = string_field(entry, "sig", where, true)) sym.signature = *sig;
         }
         if (sym.kind != Kind::Function && entry.find("size")) error(where + ": only functions have a \"size\"");
+        if (const json::Value* is = entry.find("is")) {
+            // A vtable's classes, for builds without RTTI: C++ class names.
+            constexpr size_t kMaxClasses = 64, kMaxClassName = 128;
+            bool good = sym.kind == Kind::Data && is->is_array() && !is->items().empty() &&
+                        is->items().size() <= kMaxClasses;
+            for (size_t i = 0; good && i < is->items().size(); ++i) {
+                const json::Value& c = is->items()[i];
+                good = c.is_string() && !c.as_string().empty() && c.as_string().size() <= kMaxClassName;
+                for (size_t k = 0; good && k < c.as_string().size(); ++k) {
+                    const char ch = c.as_string()[k];
+                    good = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == '_' ||
+                           (k > 0 && ch >= '0' && ch <= '9');
+                }
+                if (good) sym.classes.push_back(c.as_string());
+            }
+            if (!good) {
+                error(where + ": \"is\" must be a list of 1 to 64 class names, on a data symbol (a vtable)");
+                sym.classes.clear();
+            }
+        }
         if (sym.kind == Kind::Import) {
             if (entry.find("bytes")) error(where + ": only functions have \"bytes\"");
         } else if (sym.kind == Kind::Function) {
@@ -193,14 +227,14 @@ public:
                           std::to_string(kMaxBytes) + " bytes");
                 } else if (sym.bytes[0] < 0) {
                     error(where + ": \"bytes\" must not start with \"??\"");
-                } else if (out_.size_of_image && sym.value + sym.bytes.size() > out_.size_of_image) {
+                } else if (size_of_image && sym.value + sym.bytes.size() > size_of_image) {
                     error(where + ": \"bytes\" run past the end of the image");
                 }
             }
             if (entry.find("size") && u32_field(entry, "size", where, sym.size)) {
                 if (sym.size < sym.bytes.size()) {
                     error(where + ": \"size\" must be at least as long as \"bytes\"");
-                } else if (out_.size_of_image && (sym.value >= out_.size_of_image || sym.size > out_.size_of_image - sym.value)) {
+                } else if (size_of_image && (sym.value >= size_of_image || sym.size > size_of_image - sym.value)) {
                     error(where + ": \"size\" runs past the end of the image");
                 }
             }
@@ -416,6 +450,8 @@ void bind_symbol(const mappings::Build& build, const char* name, mappings::Kind 
     const mappings::Symbol* sym = build.find(name);
     if (!sym) {
         errors.push_back(std::string("\"") + name + "\" isn't mapped");
+    } else if (!sym->module.empty()) {
+        errors.push_back(std::string("\"") + name + "\" is mapped in " + sym->module + "; Tome needs it in game.dll");
     } else if (sym->kind != kind) {
         errors.push_back(std::string("\"") + name + "\" is a " + to_string(sym->kind) + ", expected a " +
                          to_string(kind));
@@ -617,7 +653,45 @@ bool bind_build(const mappings::Build& build, BuildMappings& out, std::vector<st
     bind("CNetEventLobby.text", Kind::Offset, net.lobby_event_text_offset);
     bind("CNetEventLobby.size", Kind::Constant, net.lobby_event_size);
     bind("LobbyEvent.chat", Kind::Constant, net.lobby_event_chat);
-    bind("NetSendLobbyEvent", Kind::Function, net.send_lobby_event);
+    bind_optional("NetSendLobbyEvent", Kind::Function, net.send_lobby_event);
+    {
+        // 1.21b: the message path instead (handshake.cpp, send_lobby).
+        struct {
+            const char* name;
+            Kind kind;
+            uint32_t& out;
+        } message[] = {
+            {"NetSendLobbyMessage", Kind::Function, net.send_lobby_message},
+            {"NetMessage.size", Kind::Constant, net.message_size},
+            {"NetMessage.vtable", Kind::Data, net.message_vtable},
+            {"NetMessageStore.vtable", Kind::Data, net.message_store_vtable},
+            {"CDataStore.vtable", Kind::Data, net.data_store_vtable},
+            {"NetMessage::InitHeader", Kind::Function, net.message_init_header},
+            {"CDataStore::PutByte", Kind::Function, net.data_store_put_byte},
+            {"CNetEventLobby::WriteText", Kind::Function, net.lobby_event_write_text},
+        };
+        bool all = true;
+        for (auto& m : message) {
+            bind_optional(m.name, m.kind, m.out);
+            all = all && build.find(m.name);
+        }
+        if (!build.find("NetSendLobbyEvent") && !all) {
+            errors.push_back("\"NetSendLobbyEvent\" isn't mapped (nor the message path: \"NetSendLobbyMessage\" and "
+                             "its parts)");
+        }
+        // handshake.cpp's Message writes the store's fields up to +0x14.
+        if (build.find("NetMessage.size") && net.message_size < 0x18) {
+            errors.push_back("\"NetMessage.size\" must be at least 0x18 (the store's fields)");
+        }
+        bind_optional("NetSendAction", Kind::Function, net.send_action);
+        bind_optional("NetScheduleAction", Kind::Function, net.send_action_message);
+        bind_optional("CNetEventSyncStoredInteger::Write", Kind::Function, net.sync_write);
+        if (!build.find("NetSendAction") &&
+            !(all && build.find("NetScheduleAction") && build.find("CNetEventSyncStoredInteger::Write"))) {
+            errors.push_back("\"NetSendAction\" isn't mapped (nor the message path: \"NetScheduleAction\", "
+                             "\"CNetEventSyncStoredInteger::Write\" and the message's parts)");
+        }
+    }
     bind("NetGetPlayerName", Kind::Function, net.player_name);
     bind("NetGetLocalPlayer", Kind::Function, net.local_player);
     bind("NetIsHost", Kind::Function, net.is_host);
@@ -628,7 +702,14 @@ bool bind_build(const mappings::Build& build, BuildMappings& out, std::vector<st
     bind_optional("NetClient.block_size", Kind::Constant, net.client_block_size);
     bind_optional("NetClient.local_id", Kind::Offset, net.client_local_id_offset);
     bind("NetIsReplay", Kind::Function, net.is_replay);
-    bind("CNetEventSyncStoredInteger::Init", Kind::Function, net.sync_init);
+    bind_optional("CNetEventSyncStoredInteger::Init", Kind::Function, net.sync_init);
+    bind_optional("CNetEventGameCache::Init", Kind::Function, net.sync_cache_init);
+    bind_optional("CNetEventSyncStoredInteger.vtable", Kind::Data, net.sync_vtable);
+    if (!build.find("CNetEventSyncStoredInteger::Init") &&
+        !(build.find("CNetEventGameCache::Init") && build.find("CNetEventSyncStoredInteger.vtable"))) {
+        errors.push_back("\"CNetEventSyncStoredInteger::Init\" isn't mapped (nor \"CNetEventGameCache::Init\" and "
+                         "\"CNetEventSyncStoredInteger.vtable\")");
+    }
     bind("CNetEventSyncStoredInteger.sender", Kind::Offset, net.sync_sender_offset);
     bind("CNetEventSyncStoredInteger.file", Kind::Offset, net.sync_file_offset);
     bind("CNetEventSyncStoredInteger.mission", Kind::Offset, net.sync_mission_offset);
@@ -637,7 +718,6 @@ bool bind_build(const mappings::Build& build, BuildMappings& out, std::vector<st
     bind("CNetEventSyncStoredInteger.value", Kind::Offset, net.sync_value_offset);
     bind("CNetEventSyncStoredInteger.size", Kind::Constant, net.sync_size);
     bind("SyncValue::Destroy", Kind::Function, net.sync_value_destroy);
-    bind("NetSendAction", Kind::Function, net.send_action);
     bind("OnNetSyncStoredInteger", Kind::Function, net.on_sync_integer);
 
     auto& blp = out.blp;  // blp-guard's symbols (patches/blp_guard.cpp)
@@ -648,6 +728,7 @@ bool bind_build(const mappings::Build& build, BuildMappings& out, std::vector<st
 
     auto& d3d = out.d3d;  // d3d-reset-lights' symbols (patches/d3d_reset_lights.cpp)
     bind_optional("CGxDeviceD3d.d3d_device", Kind::Offset, d3d.device_offset);
+    bind_optional("IDirect3DDevice.vtable.LightEnable", Kind::Offset, d3d.light_enable_slot);
 
     auto& gl = out.gl;  // gl-context-restore's symbols (patches/gl_context_restore.cpp)
     bind_optional("CGxDeviceOpenGl::DestroyContext", Kind::Function, gl.destroy_context);
@@ -664,7 +745,6 @@ bool bind_build(const mappings::Build& build, BuildMappings& out, std::vector<st
     bind_optional("CGameUI.world_frame", Kind::Offset, widescreen.world_frame_offset);
     bind_optional("CScreenFrame::GetCurrent", Kind::Function, widescreen.screen_get_current);
     bind_optional("CreateSimpleFrame", Kind::Function, widescreen.create_simple_frame);
-    bind_optional("DDCWidth", Kind::Data, widescreen.ddc_width);
     bind_optional("CLayoutFrame::SetHeight", Kind::Function, widescreen.layout_set_height);
     bind_optional("CLayoutFrame::ClearAllPoints", Kind::Function, widescreen.layout_clear_points);
     bind_optional("CLayoutFrame.vtable.UpdateScreenRect", Kind::Offset, widescreen.layout_update_slot);
@@ -697,6 +777,12 @@ bool bind_build(const mappings::Build& build, BuildMappings& out, std::vector<st
     bind_optional("CSimpleFrame.show_flag", Kind::Offset, widescreen.simple_show_flag_offset);
     bind_optional("CSimpleFrame.vtable.Hide", Kind::Offset, widescreen.simple_hide_slot);
     bind_optional("CSimpleFrame.vtable.Show", Kind::Offset, widescreen.simple_show_slot);
+    auto& fonts = out.fonts;  // fonts for Tome's own frames (ui_font.cpp)
+    bind_optional("FrameDef::SkinString.call.skin_get_string", Kind::Call, fonts.skin_string_call);
+    bind_optional("CTextFrame::SetFont", Kind::Function, fonts.text_set_font);
+    bind_optional("CFrame::GetFontHeight", Kind::Function, fonts.frame_font_height);
+    bind_optional("CFrame.font", Kind::Offset, fonts.frame_font_offset);
+    bind_optional("Font::GetFlags", Kind::Function, fonts.font_flags);
     auto& movie = out.movie;  // movie-display-reset's symbols (patches/movie_display_reset.cpp)
     bind_optional("Movie.cinematic_mode", Kind::Data, movie.cinematic_mode);
     bind_optional("Movie.gamma_call", Kind::Data, movie.gamma_call);

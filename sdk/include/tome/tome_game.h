@@ -116,6 +116,7 @@ struct GameCamera;
 struct GameData;
 struct HandleManager;
 struct IMediaSample;
+struct NetMessage;
 struct Options;
 struct RCString;
 struct SyncValue;
@@ -168,9 +169,7 @@ typedef struct tome_args_C44Matrix_Ortho {
 #pragma pack(pop)
 typedef char tome_args_C44Matrix_Ortho_layout[sizeof(tome_args_C44Matrix_Ortho) == 28 ? 1 : -1];
 
-/* C44Matrix::Perspective: void(float* this_, float fov, float aspect, float near, float far).
- * 1.26a: x87 code, and SetupProjection calls it without the helper 1.27b calls first.
- */
+/* C44Matrix::Perspective: void(float* this_, float fov, float aspect, float near, float far) */
 #define TOME_FN_C44Matrix_Perspective "C44Matrix::Perspective"
 typedef void (TOME_GAME_THISCALL *tome_fn_C44Matrix_Perspective)(float* this_, float fov, float aspect, float near, float far);
 #pragma pack(push, 4)
@@ -184,9 +183,7 @@ typedef struct tome_args_C44Matrix_Perspective {
 #pragma pack(pop)
 typedef char tome_args_C44Matrix_Perspective_layout[sizeof(tome_args_C44Matrix_Perspective) == 20 ? 1 : -1];
 
-/* CAbility::GetMaxLevel: int(CAbility* this_). The ability's number of levels; SetUnitAbilityLevel
- * clamps to it.
- */
+/* CAbility::GetMaxLevel: int(CAbility* this_) */
 #define TOME_FN_CAbility_GetMaxLevel "CAbility::GetMaxLevel"
 typedef int (TOME_GAME_THISCALL *tome_fn_CAbility_GetMaxLevel)(struct CAbility* this_);
 #pragma pack(push, 4)
@@ -227,11 +224,8 @@ typedef struct tome_args_CBLPFile_Open {
 typedef char tome_args_CBLPFile_Open_layout[sizeof(tome_args_CBLPFile_Open) == 12 ? 1 : -1];
 
 /* CBattleNetGateways::LoadRegistry: bool(CBattleNetGateways* this_, const char* key, const char*
- * value). Reads the gateways from a REG_MULTI_SZ under HKCU\Software\Blizzard Entertainment\<key>
- * (Storm's registry), e.g. ("Warcraft III", "Battle.net Gateways"): a version (at least 1001), the
- * selected index (decimal, counted from 0 across both lists), then host, time zone and name for
- * each. Replaces the version, the selection and the first list; false (and nothing changed) if the
- * value is missing or malformed. ret 8.
+ * value). 1.21b: called by CMainMenu's constructor (0x248766) right after it stores
+ * CMainMenu.gateways.
  */
 #define TOME_FN_CBattleNetGateways_LoadRegistry "CBattleNetGateways::LoadRegistry"
 typedef uint32_t (TOME_GAME_THISCALL *tome_fn_CBattleNetGateways_LoadRegistry)(struct CBattleNetGateways* this_, const char* key, const char* value);
@@ -256,10 +250,7 @@ typedef struct tome_args_CCamera_SetupProjection {
 #pragma pack(pop)
 typedef char tome_args_CCamera_SetupProjection_layout[sizeof(tome_args_CCamera_SetupProjection) == 12 ? 1 : -1];
 
-/* CCommandCard::PlaceButton: void(void* this_, void* data). 1.26a: as on 1.27b (one caller,
- * 0x372E59; fills the cell with 0x36D2A0). ret 4. A position outside the grid reads past it: the
- * crash 1.27a fixed in the setters.
- */
+/* CCommandCard::PlaceButton: void(void* this_, void* data) */
 #define TOME_FN_CCommandCard_PlaceButton "CCommandCard::PlaceButton"
 typedef void (TOME_GAME_THISCALL *tome_fn_CCommandCard_PlaceButton)(void* this_, void* data);
 #pragma pack(push, 4)
@@ -326,6 +317,20 @@ typedef struct tome_args_CControl_SetListener {
 } tome_args_CControl_SetListener;
 #pragma pack(pop)
 typedef char tome_args_CControl_SetListener_layout[sizeof(tome_args_CControl_SetListener) == 16 ? 1 : -1];
+
+/* CDataStore::PutByte: void(CDataStore* this_, int value). 1.21b: game.dll's thunk to War3.exe
+ * ordinal 500 (0x43DD40: appends a byte at the cursor, +0x10, growing the store through its
+ * vtable; ret 4). Writes a message's type byte.
+ */
+#define TOME_FN_CDataStore_PutByte "CDataStore::PutByte"
+typedef void (TOME_GAME_THISCALL *tome_fn_CDataStore_PutByte)(struct CDataStore* this_, int value);
+#pragma pack(push, 4)
+typedef struct tome_args_CDataStore_PutByte {
+    struct CDataStore* this_;
+    int value;
+} tome_args_CDataStore_PutByte;
+#pragma pack(pop)
+typedef char tome_args_CDataStore_PutByte_layout[sizeof(tome_args_CDataStore_PutByte) == 8 ? 1 : -1];
 
 /* CEditBox::GetText: const char*(CEditBox* this_) */
 #define TOME_FN_CEditBox_GetText "CEditBox::GetText"
@@ -412,6 +417,16 @@ typedef struct tome_args_CEscMenuOptionsPanel_SetPanel {
 } tome_args_CEscMenuOptionsPanel_SetPanel;
 #pragma pack(pop)
 typedef char tome_args_CEscMenuOptionsPanel_SetPanel_layout[sizeof(tome_args_CEscMenuOptionsPanel_SetPanel) == 8 ? 1 : -1];
+
+/* CFrame::GetFontHeight: float(CFrame* this_) */
+#define TOME_FN_CFrame_GetFontHeight "CFrame::GetFontHeight"
+typedef float (TOME_GAME_THISCALL *tome_fn_CFrame_GetFontHeight)(struct CFrame* this_);
+#pragma pack(push, 4)
+typedef struct tome_args_CFrame_GetFontHeight {
+    struct CFrame* this_;
+} tome_args_CFrame_GetFontHeight;
+#pragma pack(pop)
+typedef char tome_args_CFrame_GetFontHeight_layout[sizeof(tome_args_CFrame_GetFontHeight) == 4 ? 1 : -1];
 
 /* CFrame::SetFocus: void(CFrame* this_, int focus, int a2, CFrame* other) */
 #define TOME_FN_CFrame_SetFocus "CFrame::SetFocus"
@@ -627,8 +642,9 @@ typedef struct tome_args_CGxDeviceD3d_BuildPresentParams {
 #pragma pack(pop)
 typedef char tome_args_CGxDeviceD3d_BuildPresentParams_layout[sizeof(tome_args_CGxDeviceD3d_BuildPresentParams) == 8 ? 1 : -1];
 
-/* CGxDeviceD3d::CanDraw: bool(CGxDeviceD3d* this_). 1.26a: device vtable +0x38 (1.27b +0x3C: one
- * slot fewer before it).
+/* CGxDeviceD3d::CanDraw: bool(CGxDeviceD3d* this_). 1.21b: device vtable 0x70C338, slot +0x38; on
+ * D3DERR_DEVICENOTRESET (0x0D35E8) ReleaseForReset(0), BuildPresentParams, Reset (+0x38) and
+ * RestoreState.
  */
 #define TOME_FN_CGxDeviceD3d_CanDraw "CGxDeviceD3d::CanDraw"
 typedef uint32_t (TOME_GAME_THISCALL *tome_fn_CGxDeviceD3d_CanDraw)(struct CGxDeviceD3d* this_);
@@ -639,9 +655,9 @@ typedef struct tome_args_CGxDeviceD3d_CanDraw {
 #pragma pack(pop)
 typedef char tome_args_CGxDeviceD3d_CanDraw_layout[sizeof(tome_args_CGxDeviceD3d_CanDraw) == 4 ? 1 : -1];
 
-/* CGxDeviceD3d::ReleaseForReset: void(CGxDeviceD3d* this_, int release_textures). 1.26a: the state
- * caches are at other offsets (render states +0x6E8, texture stages +0xEE8, lights +0x14F8); the
- * device (+0x584) is where 1.27b has it.
+/* CGxDeviceD3d::ReleaseForReset: void(CGxDeviceD3d* this_, int release_textures). 1.21b: the state
+ * caches as on 1.26a (render states +0x6E8). Called with 0 before IDirect3DDevice8::Reset in
+ * CanDraw (0x0D35F4).
  */
 #define TOME_FN_CGxDeviceD3d_ReleaseForReset "CGxDeviceD3d::ReleaseForReset"
 typedef void (TOME_GAME_THISCALL *tome_fn_CGxDeviceD3d_ReleaseForReset)(struct CGxDeviceD3d* this_, int release_textures);
@@ -663,7 +679,9 @@ typedef struct tome_args_CGxDeviceD3d_RestoreState {
 #pragma pack(pop)
 typedef char tome_args_CGxDeviceD3d_RestoreState_layout[sizeof(tome_args_CGxDeviceD3d_RestoreState) == 4 ? 1 : -1];
 
-/* CGxDeviceD3d::SetGamma: void(CGxDeviceD3d* this_, float exponent, int force) */
+/* CGxDeviceD3d::SetGamma: void(CGxDeviceD3d* this_, float exponent, int force). 1.21b: device
+ * vtable slot +0x1C, as later.
+ */
 #define TOME_FN_CGxDeviceD3d_SetGamma "CGxDeviceD3d::SetGamma"
 typedef void (TOME_GAME_THISCALL *tome_fn_CGxDeviceD3d_SetGamma)(struct CGxDeviceD3d* this_, float exponent, int force);
 #pragma pack(push, 4)
@@ -676,11 +694,7 @@ typedef struct tome_args_CGxDeviceD3d_SetGamma {
 typedef char tome_args_CGxDeviceD3d_SetGamma_layout[sizeof(tome_args_CGxDeviceD3d_SetGamma) == 12 ? 1 : -1];
 
 /* CGxDeviceD3d::WndProc: intptr_t(void* hwnd, uint32_t msg, uintptr_t wparam, intptr_t lparam).
- * The Direct3D window's procedure (device from GWL_USERDATA). Tracks WM_SETFOCUS/WM_KILLFOCUS in
- * .data 0xD54400; on WM_SYSKEYUP with VK_TAB while focused (Alt+Tab away) it calls SetGamma(1.0,
- * 1) to give the desktop a neutral ramp, writes the user's exponent back into CGxDevice.gamma
- * without applying it, and calls the callback at +0x570 with 1. RestoreState applies it again
- * after the device Reset that follows. ret 0x10.
+ * 1.21b: focus state .data 0x7FC818, the replaced procedure .data 0x8636C4.
  */
 #define TOME_FN_CGxDeviceD3d_WndProc "CGxDeviceD3d::WndProc"
 typedef intptr_t (TOME_GAME_STDCALL *tome_fn_CGxDeviceD3d_WndProc)(void* hwnd, uint32_t msg, uintptr_t wparam, intptr_t lparam);
@@ -694,8 +708,8 @@ typedef struct tome_args_CGxDeviceD3d_WndProc {
 #pragma pack(pop)
 typedef char tome_args_CGxDeviceD3d_WndProc_layout[sizeof(tome_args_CGxDeviceD3d_WndProc) == 16 ? 1 : -1];
 
-/* CGxDeviceOpenGl::CanDraw: bool(CGxDeviceOpenGl* this_). 1.26a: device vtable +0x38 (1.27b
- * +0x3C).
+/* CGxDeviceOpenGl::CanDraw: bool(CGxDeviceOpenGl* this_). 1.21b: device vtable 0x70C3F8, slot
+ * +0x38.
  */
 #define TOME_FN_CGxDeviceOpenGl_CanDraw "CGxDeviceOpenGl::CanDraw"
 typedef uint32_t (TOME_GAME_THISCALL *tome_fn_CGxDeviceOpenGl_CanDraw)(struct CGxDeviceOpenGl* this_);
@@ -829,6 +843,17 @@ typedef struct tome_args_CModelFrame_Render {
 #pragma pack(pop)
 typedef char tome_args_CModelFrame_Render_layout[sizeof(tome_args_CModelFrame_Render) == 4 ? 1 : -1];
 
+/* CNetEventGameCache::Init: void(void* this_, int action) */
+#define TOME_FN_CNetEventGameCache_Init "CNetEventGameCache::Init"
+typedef void (TOME_GAME_THISCALL *tome_fn_CNetEventGameCache_Init)(void* this_, int action);
+#pragma pack(push, 4)
+typedef struct tome_args_CNetEventGameCache_Init {
+    void* this_;
+    int action;
+} tome_args_CNetEventGameCache_Init;
+#pragma pack(pop)
+typedef char tome_args_CNetEventGameCache_Init_layout[sizeof(tome_args_CNetEventGameCache_Init) == 8 ? 1 : -1];
+
 /* CNetEventLobby::Init: void(CNetEventLobby* this_, int type) */
 #define TOME_FN_CNetEventLobby_Init "CNetEventLobby::Init"
 typedef void (TOME_GAME_THISCALL *tome_fn_CNetEventLobby_Init)(struct CNetEventLobby* this_, int type);
@@ -840,6 +865,21 @@ typedef struct tome_args_CNetEventLobby_Init {
 #pragma pack(pop)
 typedef char tome_args_CNetEventLobby_Init_layout[sizeof(tome_args_CNetEventLobby_Init) == 8 ? 1 : -1];
 
+/* CNetEventLobby::WriteText: NetMessage*(NetMessage* message, CNetEventLobby* event). 1.21b:
+ * writes a lobby event's text (+0x18) into the message (War3.exe's string writer, through
+ * game.dll's thunk 0x63B730); the lobby chat send 0x23B476 calls it after the type byte. Returns
+ * the message; plain ret.
+ */
+#define TOME_FN_CNetEventLobby_WriteText "CNetEventLobby::WriteText"
+typedef struct NetMessage* (TOME_GAME_FASTCALL *tome_fn_CNetEventLobby_WriteText)(struct NetMessage* message, struct CNetEventLobby* event);
+#pragma pack(push, 4)
+typedef struct tome_args_CNetEventLobby_WriteText {
+    struct NetMessage* message;
+    struct CNetEventLobby* event;
+} tome_args_CNetEventLobby_WriteText;
+#pragma pack(pop)
+typedef char tome_args_CNetEventLobby_WriteText_layout[sizeof(tome_args_CNetEventLobby_WriteText) == 8 ? 1 : -1];
+
 /* CNetEventSyncStoredInteger::Init: void(CNetEventSyncStoredInteger* this_) */
 #define TOME_FN_CNetEventSyncStoredInteger_Init "CNetEventSyncStoredInteger::Init"
 typedef void (TOME_GAME_THISCALL *tome_fn_CNetEventSyncStoredInteger_Init)(struct CNetEventSyncStoredInteger* this_);
@@ -849,6 +889,21 @@ typedef struct tome_args_CNetEventSyncStoredInteger_Init {
 } tome_args_CNetEventSyncStoredInteger_Init;
 #pragma pack(pop)
 typedef char tome_args_CNetEventSyncStoredInteger_Init_layout[sizeof(tome_args_CNetEventSyncStoredInteger_Init) == 4 ? 1 : -1];
+
+/* CNetEventSyncStoredInteger::Write: NetMessage*(NetMessage* message, CNetEventSyncStoredInteger*
+ * event). 1.21b: writes a SyncStoredInteger action into a message: the game cache action's fields
+ * (0x29B5A0), then the value (+0x330, War3.exe's dword writer through the thunk 0x00AE44). Returns
+ * the message; plain ret.
+ */
+#define TOME_FN_CNetEventSyncStoredInteger_Write "CNetEventSyncStoredInteger::Write"
+typedef struct NetMessage* (TOME_GAME_FASTCALL *tome_fn_CNetEventSyncStoredInteger_Write)(struct NetMessage* message, struct CNetEventSyncStoredInteger* event);
+#pragma pack(push, 4)
+typedef struct tome_args_CNetEventSyncStoredInteger_Write {
+    struct NetMessage* message;
+    struct CNetEventSyncStoredInteger* event;
+} tome_args_CNetEventSyncStoredInteger_Write;
+#pragma pack(pop)
+typedef char tome_args_CNetEventSyncStoredInteger_Write_layout[sizeof(tome_args_CNetEventSyncStoredInteger_Write) == 8 ? 1 : -1];
 
 /* CObserver::HasEvent: int(void* this_, uint32_t event) */
 #define TOME_FN_CObserver_HasEvent "CObserver::HasEvent"
@@ -872,7 +927,9 @@ typedef struct tome_args_COptionsMenu_AnimateBackdrop {
 #pragma pack(pop)
 typedef char tome_args_COptionsMenu_AnimateBackdrop_layout[sizeof(tome_args_COptionsMenu_AnimateBackdrop) == 8 ? 1 : -1];
 
-/* COptionsMenu::OnEvent: int(COptionsMenu* this_, CEvent* event) */
+/* COptionsMenu::OnEvent: int(COptionsMenu* this_, CEvent* event). 1.21b: vtable slot 3; the tabs
+ * call SetPanel through one-line wrappers (0x20FE90, 0x20FEA0, 0x20FEB0) as on 1.26a.
+ */
 #define TOME_FN_COptionsMenu_OnEvent "COptionsMenu::OnEvent"
 typedef int (TOME_GAME_THISCALL *tome_fn_COptionsMenu_OnEvent)(struct COptionsMenu* this_, struct CEvent* event);
 #pragma pack(push, 4)
@@ -883,7 +940,9 @@ typedef struct tome_args_COptionsMenu_OnEvent {
 #pragma pack(pop)
 typedef char tome_args_COptionsMenu_OnEvent_layout[sizeof(tome_args_COptionsMenu_OnEvent) == 8 ? 1 : -1];
 
-/* COptionsMenu::Save: void(COptionsMenu* this_) */
+/* COptionsMenu::Save: void(COptionsMenu* this_). 1.21b: called by the OK handler (0x20FED9); ends
+ * with Options::Save(Option.all).
+ */
 #define TOME_FN_COptionsMenu_Save "COptionsMenu::Save"
 typedef void (TOME_GAME_THISCALL *tome_fn_COptionsMenu_Save)(struct COptionsMenu* this_);
 #pragma pack(push, 4)
@@ -893,7 +952,9 @@ typedef struct tome_args_COptionsMenu_Save {
 #pragma pack(pop)
 typedef char tome_args_COptionsMenu_Save_layout[sizeof(tome_args_COptionsMenu_Save) == 4 ? 1 : -1];
 
-/* COptionsMenu::SetPanel: void(COptionsMenu* this_, int panel) */
+/* COptionsMenu::SetPanel: void(COptionsMenu* this_, int panel). 1.21b: the panels are at +0x1FC
+ * (gameplay), +0x22C (video) and +0x264 (sound).
+ */
 #define TOME_FN_COptionsMenu_SetPanel "COptionsMenu::SetPanel"
 typedef void (TOME_GAME_THISCALL *tome_fn_COptionsMenu_SetPanel)(struct COptionsMenu* this_, int panel);
 #pragma pack(push, 4)
@@ -1353,10 +1414,7 @@ typedef struct tome_args_CPlayerWar3_RemovePlayer {
 #pragma pack(pop)
 typedef char tome_args_CPlayerWar3_RemovePlayer_layout[sizeof(tome_args_CPlayerWar3_RemovePlayer) == 8 ? 1 : -1];
 
-/* CPlayerWar3::SetState: void(CPlayerWar3* this_, int state, int value). Sets a player state
- * (playerstate ids: 1 gold, 2 lumber, 4 food cap, 5 food used...). SetPlayerState (0x3C9AA0)
- * passes states 15 and 16 (gold and lumber gathered) times 10 and the rest as they are. ret 8.
- */
+/* CPlayerWar3::SetState: void(CPlayerWar3* this_, int state, int value) */
 #define TOME_FN_CPlayerWar3_SetState "CPlayerWar3::SetState"
 typedef void (TOME_GAME_THISCALL *tome_fn_CPlayerWar3_SetState)(struct CPlayerWar3* this_, int state, int value);
 #pragma pack(push, 4)
@@ -1391,10 +1449,7 @@ typedef struct tome_args_CPopupMenu_SetItem {
 #pragma pack(pop)
 typedef char tome_args_CPopupMenu_SetItem_layout[sizeof(tome_args_CPopupMenu_SetItem) == 8 ? 1 : -1];
 
-/* CPosition::Get: float*(void* this_, float* out). Writes a widget position's x, y and z (three
- * floats) to out and returns out. GetUnitX (0x3C5510) and SetUnitX (0x3C5970) call it on
- * CUnit.vtable.GetPosition's result. ret 4.
- */
+/* CPosition::Get: float*(void* this_, float* out) */
 #define TOME_FN_CPosition_Get "CPosition::Get"
 typedef float* (TOME_GAME_THISCALL *tome_fn_CPosition_Get)(void* this_, float* out);
 #pragma pack(push, 4)
@@ -1405,10 +1460,7 @@ typedef struct tome_args_CPosition_Get {
 #pragma pack(pop)
 typedef char tome_args_CPosition_Get_layout[sizeof(tome_args_CPosition_Get) == 8 ? 1 : -1];
 
-/* CPosition::Set: void*(void* this_, const float* xyz). Moves a widget position to x, y, z (three
- * floats; SetUnitX passes z = 0) without a pathing check. SetUnitX (0x3C5970) keeps y and SetUnitY
- * keeps x. ret 4.
- */
+/* CPosition::Set: void*(void* this_, const float* xyz) */
 #define TOME_FN_CPosition_Set "CPosition::Set"
 typedef void* (TOME_GAME_THISCALL *tome_fn_CPosition_Set)(void* this_, const float* xyz);
 #pragma pack(push, 4)
@@ -1419,9 +1471,7 @@ typedef struct tome_args_CPosition_Set {
 #pragma pack(pop)
 typedef char tome_args_CPosition_Set_layout[sizeof(tome_args_CPosition_Set) == 8 ? 1 : -1];
 
-/* CPosition::SetFacing: void(void* this_, const float* radians, int flag). Turns a widget position
- * to face `radians` (SetUnitFacing passes flag 0). ret 8.
- */
+/* CPosition::SetFacing: void(void* this_, const float* radians, int flag) */
 #define TOME_FN_CPosition_SetFacing "CPosition::SetFacing"
 typedef void (TOME_GAME_THISCALL *tome_fn_CPosition_SetFacing)(void* this_, const float* radians, int flag);
 #pragma pack(push, 4)
@@ -1489,9 +1539,7 @@ typedef struct tome_args_CSimpleFontString_SetScale {
 #pragma pack(pop)
 typedef char tome_args_CSimpleFontString_SetScale_layout[sizeof(tome_args_CSimpleFontString_SetScale) == 8 ? 1 : -1];
 
-/* CSlider::SetValue: void(CSlider* this_, float value, int notify). Moves a SLIDER to value; the
- * Options screen passes notify 1. ret 8.
- */
+/* CSlider::SetValue: void(CSlider* this_, float value, int notify). 1.21b: x87, as on 1.26a. */
 #define TOME_FN_CSlider_SetValue "CSlider::SetValue"
 typedef void (TOME_GAME_THISCALL *tome_fn_CSlider_SetValue)(struct CSlider* this_, float value, int notify);
 #pragma pack(push, 4)
@@ -1503,9 +1551,7 @@ typedef struct tome_args_CSlider_SetValue {
 #pragma pack(pop)
 typedef char tome_args_CSlider_SetValue_layout[sizeof(tome_args_CSlider_SetValue) == 12 ? 1 : -1];
 
-/* CSound::InitMIDI: void(CSound* this_, const char* label, int fade_in, int fade_out). 1.26a still
- * makes the MIDI sound here (CreateMIDISnd into CSound.midi): ambient-sound isn't for 1.26a.
- */
+/* CSound::InitMIDI: void(CSound* this_, const char* label, int fade_in, int fade_out) */
 #define TOME_FN_CSound_InitMIDI "CSound::InitMIDI"
 typedef void (TOME_GAME_THISCALL *tome_fn_CSound_InitMIDI)(struct CSound* this_, const char* label, int fade_in, int fade_out);
 #pragma pack(push, 4)
@@ -1559,6 +1605,19 @@ typedef struct tome_args_CTextArea_AddText {
 #pragma pack(pop)
 typedef char tome_args_CTextArea_AddText_layout[sizeof(tome_args_CTextArea_AddText) == 8 ? 1 : -1];
 
+/* CTextFrame::SetFont: void(CTextFrame* this_, const char* font, float height, int flags_) */
+#define TOME_FN_CTextFrame_SetFont "CTextFrame::SetFont"
+typedef void (TOME_GAME_THISCALL *tome_fn_CTextFrame_SetFont)(struct CTextFrame* this_, const char* font, float height, int flags_);
+#pragma pack(push, 4)
+typedef struct tome_args_CTextFrame_SetFont {
+    struct CTextFrame* this_;
+    const char* font;
+    float height;
+    int flags_;
+} tome_args_CTextFrame_SetFont;
+#pragma pack(pop)
+typedef char tome_args_CTextFrame_SetFont_layout[sizeof(tome_args_CTextFrame_SetFont) == 16 ? 1 : -1];
+
 /* CTextFrame::SetText: void(CTextFrame* this_, const char* text) */
 #define TOME_FN_CTextFrame_SetText "CTextFrame::SetText"
 typedef void (TOME_GAME_THISCALL *tome_fn_CTextFrame_SetText)(struct CTextFrame* this_, const char* text);
@@ -1570,10 +1629,7 @@ typedef struct tome_args_CTextFrame_SetText {
 #pragma pack(pop)
 typedef char tome_args_CTextFrame_SetText_layout[sizeof(tome_args_CTextFrame_SetText) == 8 ? 1 : -1];
 
-/* CUnit::FindAbility: void*(CUnit* this_, uint32_t id, int a, int b, int c, int d). The unit's
- * ability of this type id, or NULL. GetUnitAbilityLevel, SetUnitAbilityLevel, UnitAddAbility and
- * UnitRemoveAbility pass (id, 0, 1, 1, 1). ret 0x14.
- */
+/* CUnit::FindAbility: void*(CUnit* this_, uint32_t id, int a, int b, int c, int d) */
 #define TOME_FN_CUnit_FindAbility "CUnit::FindAbility"
 typedef void* (TOME_GAME_THISCALL *tome_fn_CUnit_FindAbility)(struct CUnit* this_, uint32_t id, int a, int b, int c, int d);
 #pragma pack(push, 4)
@@ -1588,9 +1644,7 @@ typedef struct tome_args_CUnit_FindAbility {
 #pragma pack(pop)
 typedef char tome_args_CUnit_FindAbility_layout[sizeof(tome_args_CUnit_FindAbility) == 24 ? 1 : -1];
 
-/* CUnit::GetAcquireRange: float*(CUnit* this_, float* out). The unit's acquisition range into *out
- * (GetUnitAcquireRange). ret 4.
- */
+/* CUnit::GetAcquireRange: float*(CUnit* this_, float* out) */
 #define TOME_FN_CUnit_GetAcquireRange "CUnit::GetAcquireRange"
 typedef float* (TOME_GAME_THISCALL *tome_fn_CUnit_GetAcquireRange)(struct CUnit* this_, float* out);
 #pragma pack(push, 4)
@@ -1601,7 +1655,7 @@ typedef struct tome_args_CUnit_GetAcquireRange {
 #pragma pack(pop)
 typedef char tome_args_CUnit_GetAcquireRange_layout[sizeof(tome_args_CUnit_GetAcquireRange) == 8 ? 1 : -1];
 
-/* CUnit::GetHeroAgi: int(CUnit* this_, int include_bonuses). A hero's agility (GetHeroAgi). ret 4. */
+/* CUnit::GetHeroAgi: int(CUnit* this_, int include_bonuses) */
 #define TOME_FN_CUnit_GetHeroAgi "CUnit::GetHeroAgi"
 typedef int (TOME_GAME_THISCALL *tome_fn_CUnit_GetHeroAgi)(struct CUnit* this_, int include_bonuses);
 #pragma pack(push, 4)
@@ -1612,9 +1666,7 @@ typedef struct tome_args_CUnit_GetHeroAgi {
 #pragma pack(pop)
 typedef char tome_args_CUnit_GetHeroAgi_layout[sizeof(tome_args_CUnit_GetHeroAgi) == 8 ? 1 : -1];
 
-/* CUnit::GetHeroInt: int(CUnit* this_, int include_bonuses). A hero's intelligence (GetHeroInt).
- * ret 4.
- */
+/* CUnit::GetHeroInt: int(CUnit* this_, int include_bonuses) */
 #define TOME_FN_CUnit_GetHeroInt "CUnit::GetHeroInt"
 typedef int (TOME_GAME_THISCALL *tome_fn_CUnit_GetHeroInt)(struct CUnit* this_, int include_bonuses);
 #pragma pack(push, 4)
@@ -1635,9 +1687,7 @@ typedef struct tome_args_CUnit_GetHeroLevel {
 #pragma pack(pop)
 typedef char tome_args_CUnit_GetHeroLevel_layout[sizeof(tome_args_CUnit_GetHeroLevel) == 4 ? 1 : -1];
 
-/* CUnit::GetHeroStr: int(CUnit* this_, int include_bonuses). A hero's strength, with item and aura
- * bonuses if include_bonuses (GetHeroStr). ret 4.
- */
+/* CUnit::GetHeroStr: int(CUnit* this_, int include_bonuses) */
 #define TOME_FN_CUnit_GetHeroStr "CUnit::GetHeroStr"
 typedef int (TOME_GAME_THISCALL *tome_fn_CUnit_GetHeroStr)(struct CUnit* this_, int include_bonuses);
 #pragma pack(push, 4)
@@ -1648,7 +1698,7 @@ typedef struct tome_args_CUnit_GetHeroStr {
 #pragma pack(pop)
 typedef char tome_args_CUnit_GetHeroStr_layout[sizeof(tome_args_CUnit_GetHeroStr) == 8 ? 1 : -1];
 
-/* CUnit::GetHeroXP: int(CUnit* this_). A hero's experience; GetHeroXP jumps here for heroes only. */
+/* CUnit::GetHeroXP: int(CUnit* this_) */
 #define TOME_FN_CUnit_GetHeroXP "CUnit::GetHeroXP"
 typedef int (TOME_GAME_THISCALL *tome_fn_CUnit_GetHeroXP)(struct CUnit* this_);
 #pragma pack(push, 4)
@@ -1658,9 +1708,7 @@ typedef struct tome_args_CUnit_GetHeroXP {
 #pragma pack(pop)
 typedef char tome_args_CUnit_GetHeroXP_layout[sizeof(tome_args_CUnit_GetHeroXP) == 4 ? 1 : -1];
 
-/* CUnit::GetLevel: int(CUnit* this_). A non-hero unit's level (its type's level); GetUnitLevel
- * (0x3C6F30) calls CUnit::GetHeroLevel for heroes and this for the rest.
- */
+/* CUnit::GetLevel: int(CUnit* this_) */
 #define TOME_FN_CUnit_GetLevel "CUnit::GetLevel"
 typedef int (TOME_GAME_THISCALL *tome_fn_CUnit_GetLevel)(struct CUnit* this_);
 #pragma pack(push, 4)
@@ -1670,10 +1718,7 @@ typedef struct tome_args_CUnit_GetLevel {
 #pragma pack(pop)
 typedef char tome_args_CUnit_GetLevel_layout[sizeof(tome_args_CUnit_GetLevel) == 4 ? 1 : -1];
 
-/* CUnit::GetMoveSpeed: float*(CUnit* this_, float* out). The unit's current move speed into *out;
- * returns out. GetUnitMoveSpeed (0x3C5810) calls it once ObjectLookup says the unit is live. ret
- * 4.
- */
+/* CUnit::GetMoveSpeed: float*(CUnit* this_, float* out) */
 #define TOME_FN_CUnit_GetMoveSpeed "CUnit::GetMoveSpeed"
 typedef float* (TOME_GAME_THISCALL *tome_fn_CUnit_GetMoveSpeed)(struct CUnit* this_, float* out);
 #pragma pack(push, 4)
@@ -1684,10 +1729,7 @@ typedef struct tome_args_CUnit_GetMoveSpeed {
 #pragma pack(pop)
 typedef char tome_args_CUnit_GetMoveSpeed_layout[sizeof(tome_args_CUnit_GetMoveSpeed) == 8 ? 1 : -1];
 
-/* CUnit::GetState: float*(CUnit* this_, float* out, int state). A unit's life (state 0), max life
- * (1), mana (2) or max mana (3) into *out; returns out. What GetUnitState (0x3C5400) calls after
- * checking state < 4. ret 8.
- */
+/* CUnit::GetState: float*(CUnit* this_, float* out, int state) */
 #define TOME_FN_CUnit_GetState "CUnit::GetState"
 typedef float* (TOME_GAME_THISCALL *tome_fn_CUnit_GetState)(struct CUnit* this_, float* out, int state);
 #pragma pack(push, 4)
@@ -1833,9 +1875,7 @@ typedef struct tome_args_CUnit_Remove {
 #pragma pack(pop)
 typedef char tome_args_CUnit_Remove_layout[sizeof(tome_args_CUnit_Remove) == 12 ? 1 : -1];
 
-/* CUnit::SetAcquireRange: void(CUnit* this_, const float* range). Sets the acquisition range
- * (SetUnitAcquireRange). ret 4.
- */
+/* CUnit::SetAcquireRange: void(CUnit* this_, const float* range) */
 #define TOME_FN_CUnit_SetAcquireRange "CUnit::SetAcquireRange"
 typedef void (TOME_GAME_THISCALL *tome_fn_CUnit_SetAcquireRange)(struct CUnit* this_, const float* range);
 #pragma pack(push, 4)
@@ -1858,9 +1898,7 @@ typedef struct tome_args_CUnit_SetHealthBarShown {
 #pragma pack(pop)
 typedef char tome_args_CUnit_SetHealthBarShown_layout[sizeof(tome_args_CUnit_SetHealthBarShown) == 12 ? 1 : -1];
 
-/* CUnit::SetHeroAgi: void(CUnit* this_, int value, int permanent). Sets a hero's base agility
- * (SetHeroAgi). ret 8.
- */
+/* CUnit::SetHeroAgi: void(CUnit* this_, int value, int permanent) */
 #define TOME_FN_CUnit_SetHeroAgi "CUnit::SetHeroAgi"
 typedef void (TOME_GAME_THISCALL *tome_fn_CUnit_SetHeroAgi)(struct CUnit* this_, int value, int permanent);
 #pragma pack(push, 4)
@@ -1872,9 +1910,7 @@ typedef struct tome_args_CUnit_SetHeroAgi {
 #pragma pack(pop)
 typedef char tome_args_CUnit_SetHeroAgi_layout[sizeof(tome_args_CUnit_SetHeroAgi) == 12 ? 1 : -1];
 
-/* CUnit::SetHeroInt: void(CUnit* this_, int value, int permanent). Sets a hero's base intelligence
- * (SetHeroInt). ret 8.
- */
+/* CUnit::SetHeroInt: void(CUnit* this_, int value, int permanent) */
 #define TOME_FN_CUnit_SetHeroInt "CUnit::SetHeroInt"
 typedef void (TOME_GAME_THISCALL *tome_fn_CUnit_SetHeroInt)(struct CUnit* this_, int value, int permanent);
 #pragma pack(push, 4)
@@ -1886,9 +1922,7 @@ typedef struct tome_args_CUnit_SetHeroInt {
 #pragma pack(pop)
 typedef char tome_args_CUnit_SetHeroInt_layout[sizeof(tome_args_CUnit_SetHeroInt) == 12 ? 1 : -1];
 
-/* CUnit::SetHeroStr: void(CUnit* this_, int value, int permanent). Sets a hero's base strength
- * (SetHeroStr). ret 8.
- */
+/* CUnit::SetHeroStr: void(CUnit* this_, int value, int permanent) */
 #define TOME_FN_CUnit_SetHeroStr "CUnit::SetHeroStr"
 typedef void (TOME_GAME_THISCALL *tome_fn_CUnit_SetHeroStr)(struct CUnit* this_, int value, int permanent);
 #pragma pack(push, 4)
@@ -1900,9 +1934,7 @@ typedef struct tome_args_CUnit_SetHeroStr {
 #pragma pack(pop)
 typedef char tome_args_CUnit_SetHeroStr_layout[sizeof(tome_args_CUnit_SetHeroStr) == 12 ? 1 : -1];
 
-/* CUnit::SetMoveSpeed: void(CUnit* this_, const float* speed). Sets the unit's move speed (through
- * its move ability at +0x1EC; nothing without one). SetUnitMoveSpeed (0x3C5C40). ret 4.
- */
+/* CUnit::SetMoveSpeed: void(CUnit* this_, const float* speed) */
 #define TOME_FN_CUnit_SetMoveSpeed "CUnit::SetMoveSpeed"
 typedef void (TOME_GAME_THISCALL *tome_fn_CUnit_SetMoveSpeed)(struct CUnit* this_, const float* speed);
 #pragma pack(push, 4)
@@ -1913,10 +1945,7 @@ typedef struct tome_args_CUnit_SetMoveSpeed {
 #pragma pack(pop)
 typedef char tome_args_CUnit_SetMoveSpeed_layout[sizeof(tome_args_CUnit_SetMoveSpeed) == 8 ? 1 : -1];
 
-/* CUnit::SetState: void(CUnit* this_, int state, const float* value). Sets a unit's life (state 0)
- * or mana (2); max life and mana (1, 3) do nothing, as in JASS. What SetUnitState (0x3C5EA0)
- * calls; life <= 0 kills the unit. ret 8.
- */
+/* CUnit::SetState: void(CUnit* this_, int state, const float* value) */
 #define TOME_FN_CUnit_SetState "CUnit::SetState"
 typedef void (TOME_GAME_THISCALL *tome_fn_CUnit_SetState)(struct CUnit* this_, int state, const float* value);
 #pragma pack(push, 4)
@@ -2049,7 +2078,9 @@ typedef struct tome_args_CreateUnitObject {
 #pragma pack(pop)
 typedef char tome_args_CreateUnitObject_layout[sizeof(tome_args_CreateUnitObject) == 32 ? 1 : -1];
 
-/* DDCToNDC: void(float* x_out, float* y_out, float x, float y) */
+/* DDCToNDC: void(float* x_out, float* y_out, float x, float y). 1.21b: War3.exe ordinal 148:
+ * multiplies by DDCWidthInverse (and 1/0.6) where later builds divide by 0.8. ret 8.
+ */
 #define TOME_FN_DDCToNDC "DDCToNDC"
 typedef void (TOME_GAME_FASTCALL *tome_fn_DDCToNDC)(float* x_out, float* y_out, float x, float y);
 #pragma pack(push, 4)
@@ -2062,7 +2093,9 @@ typedef struct tome_args_DDCToNDC {
 #pragma pack(pop)
 typedef char tome_args_DDCToNDC_layout[sizeof(tome_args_DDCToNDC) == 16 ? 1 : -1];
 
-/* DDCToNDCRect: void(const float* ddc, float* ndc) */
+/* DDCToNDCRect: void(const float* ddc, float* ndc). 1.21b: War3.exe, between DDCToNDC and
+ * DDCToNDCWidth (no caller in game.dll).
+ */
 #define TOME_FN_DDCToNDCRect "DDCToNDCRect"
 typedef void (TOME_GAME_FASTCALL *tome_fn_DDCToNDCRect)(const float* ddc, float* ndc);
 #pragma pack(push, 4)
@@ -2073,7 +2106,9 @@ typedef struct tome_args_DDCToNDCRect {
 #pragma pack(pop)
 typedef char tome_args_DDCToNDCRect_layout[sizeof(tome_args_DDCToNDCRect) == 8 ? 1 : -1];
 
-/* DDCToNDCWidth: float(float width) */
+/* DDCToNDCWidth: float(float width). 1.21b: War3.exe ordinal 150; its height twin follows at
+ * 0x3D7B0. ret 4.
+ */
 #define TOME_FN_DDCToNDCWidth "DDCToNDCWidth"
 typedef float (TOME_GAME_STDCALL *tome_fn_DDCToNDCWidth)(float width);
 #pragma pack(push, 4)
@@ -2083,10 +2118,7 @@ typedef struct tome_args_DDCToNDCWidth {
 #pragma pack(pop)
 typedef char tome_args_DDCToNDCWidth_layout[sizeof(tome_args_DDCToNDCWidth) == 4 ? 1 : -1];
 
-/* FloatMultiply: float*(float* out, const float* a, const float* b). The game's own float multiply
- * (integer arithmetic, no FPU): *out = *a * *b; returns out. GetUnitFacing and SetUnitFacing
- * convert radians and degrees with it. ret 4.
- */
+/* FloatMultiply: float*(float* out, const float* a, const float* b) */
 #define TOME_FN_FloatMultiply "FloatMultiply"
 typedef float* (TOME_GAME_FASTCALL *tome_fn_FloatMultiply)(float* out, const float* a, const float* b);
 #pragma pack(push, 4)
@@ -2098,12 +2130,17 @@ typedef struct tome_args_FloatMultiply {
 #pragma pack(pop)
 typedef char tome_args_FloatMultiply_layout[sizeof(tome_args_FloatMultiply) == 12 ? 1 : -1];
 
-/* ForEachAgent: void(uint32_t type_tag, void* callback, void* context, int subclasses). Calls
- * callback (int __fastcall(void* agent, void* context): 0 stops the walk, non-zero goes on) for
- * every live agent of a class, by its type tag (AgentTag.*): the class's instance list, skipping
- * dying ones and checking each agent record as the natives do; with subclasses, its subclasses'
- * too. GroupEnumUnitsOfPlayer (0x3E7C30) passes AgentTag.unit and 0. ret 8.
- */
+/* Font::GetFlags: int(void* font) */
+#define TOME_FN_Font_GetFlags "Font::GetFlags"
+typedef int (TOME_GAME_THISCALL *tome_fn_Font_GetFlags)(void* font);
+#pragma pack(push, 4)
+typedef struct tome_args_Font_GetFlags {
+    void* font;
+} tome_args_Font_GetFlags;
+#pragma pack(pop)
+typedef char tome_args_Font_GetFlags_layout[sizeof(tome_args_Font_GetFlags) == 4 ? 1 : -1];
+
+/* ForEachAgent: void(uint32_t type_tag, void* callback, void* context, int subclasses) */
 #define TOME_FN_ForEachAgent "ForEachAgent"
 typedef void (TOME_GAME_FASTCALL *tome_fn_ForEachAgent)(uint32_t type_tag, void* callback, void* context, int subclasses);
 #pragma pack(push, 4)
@@ -2115,6 +2152,19 @@ typedef struct tome_args_ForEachAgent {
 } tome_args_ForEachAgent;
 #pragma pack(pop)
 typedef char tome_args_ForEachAgent_layout[sizeof(tome_args_ForEachAgent) == 16 ? 1 : -1];
+
+/* FrameDef::SkinString: void(void* unused, const char* key, char* out, uint32_t size) */
+#define TOME_FN_FrameDef_SkinString "FrameDef::SkinString"
+typedef void (TOME_GAME_FASTCALL *tome_fn_FrameDef_SkinString)(void* unused, const char* key, char* out, uint32_t size);
+#pragma pack(push, 4)
+typedef struct tome_args_FrameDef_SkinString {
+    void* unused;
+    const char* key;
+    char* out;
+    uint32_t size;
+} tome_args_FrameDef_SkinString;
+#pragma pack(pop)
+typedef char tome_args_FrameDef_SkinString_layout[sizeof(tome_args_FrameDef_SkinString) == 16 ? 1 : -1];
 
 /* GameCamera::GetField: float(GameCamera* this_, int field) */
 #define TOME_FN_GameCamera_GetField "GameCamera::GetField"
@@ -2268,7 +2318,7 @@ typedef struct tome_args_HealthBars_Update {
 typedef char tome_args_HealthBars_Update_layout[sizeof(tome_args_HealthBars_Update) == 4 ? 1 : -1];
 
 /* Import.AIL_open_digital_driver: void*(uint32_t frequency, int32_t bits, int32_t channels,
- * uint32_t flags_)
+ * uint32_t flags_). 1.21b: War3.exe's slot (game.dll doesn't import Miles before 1.22a).
  */
 #define TOME_FN_Import_AIL_open_digital_driver "Import.AIL_open_digital_driver"
 typedef void* (TOME_GAME_STDCALL *tome_fn_Import_AIL_open_digital_driver)(uint32_t frequency, int32_t bits, int32_t channels, uint32_t flags_);
@@ -2282,7 +2332,9 @@ typedef struct tome_args_Import_AIL_open_digital_driver {
 #pragma pack(pop)
 typedef char tome_args_Import_AIL_open_digital_driver_layout[sizeof(tome_args_Import_AIL_open_digital_driver) == 16 ? 1 : -1];
 
-/* Import.GetTickCount: uint32_t(void) */
+/* Import.GetTickCount: uint32_t(void). 1.21b: War3.exe's slot: its scheduler is War3.exe's
+ * (game.dll imports timeGetTime only).
+ */
 #define TOME_FN_Import_GetTickCount "Import.GetTickCount"
 typedef uint32_t (TOME_GAME_STDCALL *tome_fn_Import_GetTickCount)(void);
 #pragma pack(push, 4)
@@ -2298,26 +2350,7 @@ typedef struct tome_args_InitNatives { uint32_t none_; } tome_args_InitNatives; 
 #pragma pack(pop)
 typedef char tome_args_InitNatives_layout[sizeof(tome_args_InitNatives) == 4 ? 1 : -1];
 
-/* Jass::compile: void*(void* context, void* callback, void* a0, int a1) */
-#define TOME_FN_Jass_compile "Jass::compile"
-typedef void* (TOME_GAME_FASTCALL *tome_fn_Jass_compile)(void* context, void* callback, void* a0, int a1);
-#pragma pack(push, 4)
-typedef struct tome_args_Jass_compile {
-    void* context;
-    void* callback;
-    void* a0;
-    int a1;
-} tome_args_Jass_compile;
-#pragma pack(pop)
-typedef char tome_args_Jass_compile_layout[sizeof(tome_args_Jass_compile) == 16 ? 1 : -1];
-
-/* JassLocalVarDesc::ctor: void(void* this_, void* a0, void* typeNode, void* sym, void* a3).
- * Memhack fix: builds a local variable's type descriptor (desc+0x4=kind 0x29 local-var,
- * desc+0x10=type-id from typeNode+0x10) and at 0x91DD5E writes sym+0x18=this descriptor,
- * overwriting the symbol's current (possibly global) descriptor with no save and no endfunction
- * restore. sym=3rd stack arg, typeNode=2nd. The memhack gateway. See docs/reverse-engineering.md,
- * JASS compiler.
- */
+/* JassLocalVarDesc::ctor: void(void* this_, void* a0, void* typeNode, void* sym, void* a3) */
 #define TOME_FN_JassLocalVarDesc_ctor "JassLocalVarDesc::ctor"
 typedef void (TOME_GAME_THISCALL *tome_fn_JassLocalVarDesc_ctor)(void* this_, void* a0, void* typeNode, void* sym, void* a3);
 #pragma pack(push, 4)
@@ -2331,9 +2364,7 @@ typedef struct tome_args_JassLocalVarDesc_ctor {
 #pragma pack(pop)
 typedef char tome_args_JassLocalVarDesc_ctor_layout[sizeof(tome_args_JassLocalVarDesc_ctor) == 20 ? 1 : -1];
 
-/* JassParser::parse: int(void* this_, void* context). 1.26a: as on 1.27b; its caller 0x458510
- * (constructor 0x460790) destroys JassParser.root after a failed parse too. ret 4.
- */
+/* JassParser::parse: int(void* this_, void* context) */
 #define TOME_FN_JassParser_parse "JassParser::parse"
 typedef int (TOME_GAME_THISCALL *tome_fn_JassParser_parse)(void* this_, void* context);
 #pragma pack(push, 4)
@@ -2343,24 +2374,6 @@ typedef struct tome_args_JassParser_parse {
 } tome_args_JassParser_parse;
 #pragma pack(pop)
 typedef char tome_args_JassParser_parse_layout[sizeof(tome_args_JassParser_parse) == 8 ? 1 : -1];
-
-/* JassScanner::ctor: void*(void* this_, void* files, void* a1, void* a2, void* a3, int capacity).
- * 1.26a: as on 1.27b; called with 0x834 from 0x458870 (0x4588CC), which Jass::compile calls. ret
- * 0x14.
- */
-#define TOME_FN_JassScanner_ctor "JassScanner::ctor"
-typedef void* (TOME_GAME_THISCALL *tome_fn_JassScanner_ctor)(void* this_, void* files, void* a1, void* a2, void* a3, int capacity);
-#pragma pack(push, 4)
-typedef struct tome_args_JassScanner_ctor {
-    void* this_;
-    void* files;
-    void* a1;
-    void* a2;
-    void* a3;
-    int capacity;
-} tome_args_JassScanner_ctor;
-#pragma pack(pop)
-typedef char tome_args_JassScanner_ctor_layout[sizeof(tome_args_JassScanner_ctor) == 24 ? 1 : -1];
 
 /* JassScanner::nextToken: int(void* this_) */
 #define TOME_FN_JassScanner_nextToken "JassScanner::nextToken"
@@ -2372,9 +2385,7 @@ typedef struct tome_args_JassScanner_nextToken {
 #pragma pack(pop)
 typedef char tome_args_JassScanner_nextToken_layout[sizeof(tome_args_JassScanner_nextToken) == 4 ? 1 : -1];
 
-/* JassVM::Get: void*(int index). The JASS virtual machine with this index ([[instance table
- * 5]+0x90][index]); CGameWar3::CreateString passes CGameWar3.vm_index. Read only.
- */
+/* JassVM::Get: void*(int index) */
 #define TOME_FN_JassVM_Get "JassVM::Get"
 typedef void* (TOME_GAME_FASTCALL *tome_fn_JassVM_Get)(int index);
 #pragma pack(push, 4)
@@ -2383,26 +2394,6 @@ typedef struct tome_args_JassVM_Get {
 } tome_args_JassVM_Get;
 #pragma pack(pop)
 typedef char tome_args_JassVM_Get_layout[sizeof(tome_args_JassVM_Get) == 4 ? 1 : -1];
-
-/* JassVarDesc::ctor: void(void* this_, int kind, void* a0, void* typeNode, void* sym, void* a3).
- * 1.26a: the variable descriptor constructor for every kind (0x29 local, 0x2A global), which 1.27b
- * splits; a local declaration writes sym+0x18 = this as 1.27b's JassLocalVarDesc::ctor does (the
- * memhack gateway). The compiler calls it with 0x29 at 0x4648DE (the local-only wrapper at
- * 0x464260 has no callers). ret 0x14.
- */
-#define TOME_FN_JassVarDesc_ctor "JassVarDesc::ctor"
-typedef void (TOME_GAME_THISCALL *tome_fn_JassVarDesc_ctor)(void* this_, int kind, void* a0, void* typeNode, void* sym, void* a3);
-#pragma pack(push, 4)
-typedef struct tome_args_JassVarDesc_ctor {
-    void* this_;
-    int kind;
-    void* a0;
-    void* typeNode;
-    void* sym;
-    void* a3;
-} tome_args_JassVarDesc_ctor;
-#pragma pack(pop)
-typedef char tome_args_JassVarDesc_ctor_layout[sizeof(tome_args_JassVarDesc_ctor) == 24 ? 1 : -1];
 
 /* LoadFrameDefToc: void(const char* toc_path, void* context) */
 #define TOME_FN_LoadFrameDefToc "LoadFrameDefToc"
@@ -2450,7 +2441,9 @@ typedef struct tome_args_Movie_SetDisplayMode {
 #pragma pack(pop)
 typedef char tome_args_Movie_SetDisplayMode_layout[sizeof(tome_args_Movie_SetDisplayMode) == 8 ? 1 : -1];
 
-/* NDCToDDC: void(float* x_out, float* y_out, float x, float y) */
+/* NDCToDDC: void(float* x_out, float* y_out, float x, float y). 1.21b: War3.exe's (game.dll
+ * imports it by ordinal, 318); x87 fmul by DDCWidth and the 0.6 after it. ret 8.
+ */
 #define TOME_FN_NDCToDDC "NDCToDDC"
 typedef void (TOME_GAME_FASTCALL *tome_fn_NDCToDDC)(float* x_out, float* y_out, float x, float y);
 #pragma pack(push, 4)
@@ -2463,7 +2456,7 @@ typedef struct tome_args_NDCToDDC {
 #pragma pack(pop)
 typedef char tome_args_NDCToDDC_layout[sizeof(tome_args_NDCToDDC) == 16 ? 1 : -1];
 
-/* NDCToDDCRect: void(const float* ndc, float* ddc) */
+/* NDCToDDCRect: void(const float* ndc, float* ddc). 1.21b: War3.exe ordinal 317. */
 #define TOME_FN_NDCToDDCRect "NDCToDDCRect"
 typedef void (TOME_GAME_FASTCALL *tome_fn_NDCToDDCRect)(const float* ndc, float* ddc);
 #pragma pack(push, 4)
@@ -2474,7 +2467,9 @@ typedef struct tome_args_NDCToDDCRect {
 #pragma pack(pop)
 typedef char tome_args_NDCToDDCRect_layout[sizeof(tome_args_NDCToDDCRect) == 8 ? 1 : -1];
 
-/* NDCToDDCWidth: float(float width) */
+/* NDCToDDCWidth: float(float width). 1.21b: War3.exe, after DDCToNDCWidth and its height twin; its
+ * own height twin follows at 0x3D7D0. ret 4.
+ */
 #define TOME_FN_NDCToDDCWidth "NDCToDDCWidth"
 typedef float (TOME_GAME_STDCALL *tome_fn_NDCToDDCWidth)(float width);
 #pragma pack(push, 4)
@@ -2554,9 +2549,7 @@ typedef struct tome_args_Native_TriggerExecute {
 #pragma pack(pop)
 typedef char tome_args_Native_TriggerExecute_layout[sizeof(tome_args_Native_TriggerExecute) == 4 ? 1 : -1];
 
-/* NetClient::Registry: void*(void). As on 1.27b: 0x4C34D0 with 0xD (the only such thunk).
- * NetGetLocalPlayer (0x53EDD0) reads the same chain, block size and id offset.
- */
+/* NetClient::Registry: void*(void) */
 #define TOME_FN_NetClient_Registry "NetClient::Registry"
 typedef void* (TOME_GAME_CDECL *tome_fn_NetClient_Registry)(void);
 #pragma pack(push, 4)
@@ -2585,9 +2578,7 @@ typedef struct tome_args_NetGetPlayerName {
 #pragma pack(pop)
 typedef char tome_args_NetGetPlayerName_layout[sizeof(tome_args_NetGetPlayerName) == 8 ? 1 : -1];
 
-/* NetGetPlayerNumber: int(int player, int net_index). As on 1.27b: the number of a net id through
- * 0x53E080 (list +0x18); 0 without a player. Plain ret.
- */
+/* NetGetPlayerNumber: int(int player, int net_index) */
 #define TOME_FN_NetGetPlayerNumber "NetGetPlayerNumber"
 typedef int (TOME_GAME_FASTCALL *tome_fn_NetGetPlayerNumber)(int player, int net_index);
 #pragma pack(push, 4)
@@ -2616,7 +2607,26 @@ typedef struct tome_args_NetIsReplay { uint32_t none_; } tome_args_NetIsReplay; 
 #pragma pack(pop)
 typedef char tome_args_NetIsReplay_layout[sizeof(tome_args_NetIsReplay) == 4 ? 1 : -1];
 
-/* NetScheduleAction: void(CDataStore* action, int flags_) */
+/* NetMessage::InitHeader: void(NetMessage* this_). 1.21b: reserves the message's header in its
+ * store (0x16 bytes), after the vtable change in 0x0F75E0. Plain ret.
+ */
+#define TOME_FN_NetMessage_InitHeader "NetMessage::InitHeader"
+typedef void (TOME_GAME_THISCALL *tome_fn_NetMessage_InitHeader)(struct NetMessage* this_);
+#pragma pack(push, 4)
+typedef struct tome_args_NetMessage_InitHeader {
+    struct NetMessage* this_;
+} tome_args_NetMessage_InitHeader;
+#pragma pack(pop)
+typedef char tome_args_NetMessage_InitHeader_layout[sizeof(tome_args_NetMessage_InitHeader) == 4 ? 1 : -1];
+
+/* NetScheduleAction: void(CDataStore* action, int flags_). 1.21b: sends a serialized action (the
+ * message in ecx; edx, the net index, is checked against the client's +0x610); plain ret. 1.21b
+ * has no NetSendAction (1.22a's 0x42E990 serializes the action itself): SyncStoredInteger
+ * (0x328310) builds the message inline, NetMessageStore's vtable and slot 0, the action's type
+ * byte (+0x14), CNetEventSyncStoredInteger::Write, then this; Tome does the same (handshake.cpp,
+ * send_game_action). What an earlier port mapped as NetSendAction (0x027640) frees the pointer at
+ * [ecx].
+ */
 #define TOME_FN_NetScheduleAction "NetScheduleAction"
 typedef void (TOME_GAME_FASTCALL *tome_fn_NetScheduleAction)(struct CDataStore* action, int flags_);
 #pragma pack(push, 4)
@@ -2649,6 +2659,24 @@ typedef struct tome_args_NetSendLobbyEvent {
 } tome_args_NetSendLobbyEvent;
 #pragma pack(pop)
 typedef char tome_args_NetSendLobbyEvent_layout[sizeof(tome_args_NetSendLobbyEvent) == 12 ? 1 : -1];
+
+/* NetSendLobbyMessage: void(const uint8_t* recipients, int count, NetMessage* message, int
+ * net_index). 1.21b's lobby send takes a serialized message, not the event (1.22a's list form,
+ * 0x5872E0, serializes the event itself): recipients are count net ids (0xFD alone: everyone),
+ * then the message and the net index; ret 8. No NetSendLobbyEvent: its callers (ten) build the
+ * message inline, as 0x0F75E0 does, and so does Tome (handshake.cpp, send_lobby).
+ */
+#define TOME_FN_NetSendLobbyMessage "NetSendLobbyMessage"
+typedef void (TOME_GAME_FASTCALL *tome_fn_NetSendLobbyMessage)(const uint8_t* recipients, int count, struct NetMessage* message, int net_index);
+#pragma pack(push, 4)
+typedef struct tome_args_NetSendLobbyMessage {
+    const uint8_t* recipients;
+    int count;
+    struct NetMessage* message;
+    int net_index;
+} tome_args_NetSendLobbyMessage;
+#pragma pack(pop)
+typedef char tome_args_NetSendLobbyMessage_layout[sizeof(tome_args_NetSendLobbyMessage) == 16 ? 1 : -1];
 
 /* ObjectLookup: void*(uint32_t id_a, uint32_t id_b) */
 #define TOME_FN_ObjectLookup "ObjectLookup"
@@ -2853,7 +2881,9 @@ typedef struct tome_args_SyncedInt_Get {
 #pragma pack(pop)
 typedef char tome_args_SyncedInt_Get_layout[sizeof(tome_args_SyncedInt_Get) == 4 ? 1 : -1];
 
-/* TextTags::Create: int(HandleManager* this_) */
+/* TextTags::Create: int(HandleManager* this_). 1.21b: the CreateTextTag native (0x2D6BA0) jumps to
+ * it with CGameWar3.handles in ecx.
+ */
 #define TOME_FN_TextTags_Create "TextTags::Create"
 typedef int (TOME_GAME_THISCALL *tome_fn_TextTags_Create)(struct HandleManager* this_);
 #pragma pack(push, 4)

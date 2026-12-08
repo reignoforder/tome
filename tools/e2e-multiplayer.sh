@@ -272,10 +272,10 @@ check "$HOST_LOG" "Screen ready: lobby" "host: the lobby takes input" || exit 1
 # Client, once the host's game is there to see: Local Area Network, the
 # name Guest, the first game in the list (it has no name to click by; it
 # shows up within a few frames of the screen), Join Game. In the game it
-# waits for the report and stays until the end. It waits for the first
-# desync check to match and nothing else before skewing: waits only look at
-# lines after the previous wait's, and that line can come before or after the
-# host's message (the round is at 3 s of game time).
+# waits for the report and stays until the end. The first desync check's
+# "matches" is logged once (round 1, 3 s into the game) and a wait only looks
+# after the line the last one matched, so it's waited for before anything
+# else is typed: after the chat lines it may come before or after them.
 # The game's row is at a position as measured in the default window (the
 # client area 788 x 564 there: the test size minus 12 x 36 pixels); the list
 # hangs from the left edge, so in a wider window the row's fraction shrinks
@@ -286,9 +286,9 @@ GAME_X="$(awk -v w="${TEST_WIDTH:-800}" -v h="${TEST_HEIGHT:-600}" 'BEGIN {
     printf "%.4f", 0.26 * base / ui }')"
 launch client "wait:Screen ready: main menu;click:LocalAreaNetworkButton;wait:Screen ready: LAN;\
 focus:PlayerNameEditBox;text:Guest;frames:120;$GAME_X,0.335;settle;click:JoinButton;wait:Screen ready: lobby;\
-wait:Game started: ;wait:Handshake: every player;type:/synctest hello;wait:message from player 1 (5 bytes;\
-type:/synctest big;\
-wait:Desync check: sync-test's state matches;type:/synctest skew"
+wait:Game started: ;wait:Handshake: every player;wait:Desync check: sync-test's state matches;\
+type:/synctest hello;wait:message from player 1 (5 bytes;type:/synctest big;\
+wait:message from player 0 (9 bytes;type:/synctest skew"
 
 # Every check below needs the client in the lobby: without it they would
 # each wait out the watchdog.

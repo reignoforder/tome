@@ -28,7 +28,7 @@
     },
     "game": {
       "type": "string",
-      "description": "Supported game builds: a range such as \"1.27b\", \">=1.26a <1.29\" or \"*\". Aliases: 1.24e, 1.26a, 1.27a, 1.27b."
+      "description": "Supported game builds: a range such as \"1.27b\", \">=1.26a <1.29\" or \"*\". Names: 1.21a, 1.21b, 1.22a, 1.23a, 1.24a to 1.24e, 1.25b, 1.26a, 1.27a, 1.27b (Tome runs on 1.21b to 1.27b)."
     },
     "edition": {
       "enum": ["roc", "tft"],

@@ -7,6 +7,7 @@
 #include "game_dir.h"
 #include "test.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -125,6 +126,18 @@ TEST(rtti_against_local_game) {
                        },
                        &ctx};
         uint32_t va = ctx.base + vtable->value;
+        if (!vtable->classes.empty()) {
+            // A build without RTTI (1.21b and before): the mapping's classes
+            // stand in for it (frames.cpp), and the game has none.
+            CHECK(rtti::class_name(m, va).empty());
+            CHECK_EQ(vtable->classes.front(), std::string("CMainMenu"));
+            auto has = [&](const char* c) {
+                return std::find(vtable->classes.begin(), vtable->classes.end(), c) != vtable->classes.end();
+            };
+            CHECK(has("CFrame"));
+            CHECK(!has("CTextFrame"));
+            return;
+        }
         CHECK_EQ(rtti::class_name(m, va), std::string("CMainMenu"));
         CHECK(rtti::derives_from(m, va, "CFrame"));
         CHECK(!rtti::derives_from(m, va, "CTextFrame"));

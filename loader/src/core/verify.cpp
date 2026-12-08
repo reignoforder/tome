@@ -127,10 +127,11 @@ void check_import(const Symbol& sym, const Image& image, std::vector<std::string
 } // namespace
 
 std::vector<std::string> verify_code(const Build& build, const uint8_t* data, size_t size,
-                                     const std::map<uint32_t, uint8_t>* originals) {
+                                     const std::map<uint32_t, uint8_t>* originals, const std::string& module) {
     std::vector<std::string> errors;
     const Image image{data, size, originals};
     for (const Symbol& sym : build.symbols) {
+        if (sym.module != module) continue;
         if (sym.kind == Kind::Function) check_function(sym, image, errors);
         if (sym.kind == Kind::Call) check_call(sym, build, image, errors);
         if (sym.kind == Kind::Import) check_import(sym, image, errors);

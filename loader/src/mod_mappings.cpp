@@ -2,6 +2,7 @@
 #include "mod_mappings.h"
 
 #include "core/verify.h"
+#include "mappings.h"
 #include "patch.h"
 #include "unwind.h"
 
@@ -48,7 +49,7 @@ tome_symbol to_api_symbol(const mappings::Symbol& sym, const char* name, uintptr
     case mappings::Kind::Import:   out.kind = TOME_SYMBOL_IMPORT; break;
     }
     out.rva = mappings::has_rva(sym.kind) ? sym.value : 0;
-    out.value = mappings::has_rva(sym.kind) ? base + sym.value : sym.value;
+    out.value = mappings::has_rva(sym.kind) ? symbol_base(sym, base) + sym.value : sym.value;
     out.convention = mappings::to_string(sym.convention);
     out.signature = sym.signature.c_str();
     return out;
@@ -127,7 +128,29 @@ std::vector<std::string> check_code(const mappings::Build& build) {
     for (const auto& [address, byte] : original_bytes()) {
         if (address >= base && address - base < build.size_of_image) originals[static_cast<uint32_t>(address - base)] = byte;
     }
-    return mappings::verify_code(build, reinterpret_cast<const uint8_t*>(base), build.size_of_image, &originals);
+    std::vector<std::string> errors =
+        mappings::verify_code(build, reinterpret_cast<const uint8_t*>(base), build.size_of_image, &originals);
+    // Symbols in War3.exe (before 1.22a): its code as loaded; a hook there
+    // is checked against what it moved like game.dll's.
+    for (const std::string& name : other_modules(build)) {
+        HMODULE module = GetModuleHandleA(name.c_str());
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(module);
+        if (!module) {
+            errors.push_back(name + " isn't loaded");
+            continue;
+        }
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(reinterpret_cast<const uint8_t*>(module) + dos->e_lfanew);
+        const uintptr_t at = reinterpret_cast<uintptr_t>(module);
+        const uint32_t size = nt->OptionalHeader.SizeOfImage;
+        std::map<uint32_t, uint8_t> moved;
+        for (const auto& [address, byte] : original_bytes()) {
+            if (address >= at && address - at < size) moved[static_cast<uint32_t>(address - at)] = byte;
+        }
+        std::vector<std::string> found =
+            mappings::verify_code(build, reinterpret_cast<const uint8_t*>(module), size, &moved, name);
+        errors.insert(errors.end(), found.begin(), found.end());
+    }
+    return errors;
 }
 
 std::vector<std::string> ids() {

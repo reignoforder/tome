@@ -16,9 +16,19 @@ what's coming next.
 
 ## Will it work with my game?
 
-Tome works with **Warcraft III version 1.27b or 1.26a** only (you can see
-your version at the bottom right of the main menu). Both Reign of Chaos and
-The Frozen Throne are supported.
+Tome works with **twelve versions of Warcraft III, 1.21b to 1.27b**:
+
+| | | | | | |
+|---|---|---|---|---|---|
+| 1.21b | 1.22a | 1.23a | 1.24a | 1.24b | 1.24c |
+| 1.24d | 1.24e | 1.25b | 1.26a | 1.27a | 1.27b |
+
+You can see your version at the bottom right of the main menu. Both Reign
+of Chaos and The Frozen Throne are supported, and everything Tome does
+works on every one of these versions: mods, the Mods menu, multiplayer and
+replays, and the built-in fixes wherever the version has the bug. The
+details, and which fixes depend on the version:
+[Supported game versions](docs/players/game-versions.md).
 
 On any other version, Tome does nothing and the game runs exactly as it
 would without it, so trying it is harmless.
@@ -132,8 +142,10 @@ More details: [`DISCLAIMER.md`](DISCLAIMER.md).
 
 ## Known issues
 
-- **Only versions 1.27b and 1.26a** are supported. On any other version
-  Tome stays idle.
+- **Only versions 1.21b to 1.27b** are supported (not 1.28 and later, nor
+  anything before 1.21b: the game files of 1.21a and earlier are copy
+  protected, and the protection doesn't run on today's systems). On any
+  other version Tome stays idle ([Supported game versions](docs/players/game-versions.md)).
 - **Tested mostly under Wine** so far; testing on Windows 10/11 is still
   to come.
 - **Online play:** LAN games, hosting and replays work. Saved multiplayer

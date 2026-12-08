@@ -43,6 +43,8 @@ bool install_sound_wait(std::string& report) {
     std::string error;
     hooks::Target* open = hooks::find_or_install("Import.AIL_open_digital_driver", error);
     if (!open) {
+        // Before 1.22a game.dll doesn't import Miles: War3.exe opens the
+        // sound device, through its own slot (mapped with "module": "war3.exe").
         report = "Import.AIL_open_digital_driver: " + error;
         return false;
     }

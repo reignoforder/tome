@@ -232,6 +232,104 @@ TEST(mappings_embedded_files_are_complete) {
     CHECK(found_ax);
 }
 
+// A build without RTTI (1.21b) knows a frame's class only from the vtables
+// its file lists ("is"): every class Tome checks by name (frames::is_a,
+// is_class) must be in one, or that check is false on that build (the
+// handshake didn't see 1.21b's lobby, typing() missed its chat box).
+TEST(mappings_classes_tome_checks_are_known_without_rtti) {
+    static const char* const kChecked[] = {"CGameChatroom", "CEditBox", "CControl", "CTextFrame", "CSpriteFrame",
+                                           "CChatEditBar"};
+    for (size_t i = 0; i < mappings::kEmbeddedFileCount; ++i) {
+        mappings::Build b;
+        if (!parse_text(mappings::kEmbeddedFiles[i].text, b).ok || b.name >= "1.22a") continue;  // 1.22a on has RTTI
+        for (const char* name : kChecked) {
+            bool known = false;
+            for (const mappings::Symbol& sym : b.symbols) {
+                known = known || std::find(sym.classes.begin(), sym.classes.end(), name) != sym.classes.end();
+            }
+            if (!known) test::fail(__FILE__, __LINE__, b.name + ": no vtable lists " + name);
+        }
+    }
+}
+
+// Every build maps what 1.27b and 1.26a map, but for what isn't in that
+// build's code: each name missing from a file is listed here with the
+// builds that lack it and the reason. A symbol added to either file without
+// the other builds' fails here until they map it too or it's listed.
+TEST(mappings_every_build_maps_what_127b_and_126a_do) {
+    struct Absent {
+        const char* name;
+        const char* from;   // the first build that lacks it
+        const char* until;  // and the first after it that has it again ("" none)
+        const char* why;    // (versions compare as text: 1.21b < 1.27a)
+    };
+    static const Absent kAbsent[] = {
+        {"CCommandCard::AddButton.pos_check", "", "1.27b", "the position check came with 1.27b"},
+        {"CGameUI::SetCommandButtonPos.pos_check_button", "", "1.27b", "the position check came with 1.27b"},
+        {"CGameUI::SetCommandButtonPos.pos_check_data", "", "1.27b", "the position check came with 1.27b"},
+        {"CrashHandler::Filter", "", "1.27b", "game.dll's own crash handler came with 1.27b (1.27a uses Storm's)"},
+        {"CrashHandler::Install", "", "1.27b", "game.dll's own crash handler came with 1.27b (1.27a uses Storm's)"},
+        {"CrashHandler::Remove", "", "1.27b", "game.dll's own crash handler came with 1.27b (1.27a uses Storm's)"},
+        {"CameraPresets", "", "1.27a",
+         "the wheel's zoom table came with 1.27a; older getters build other presets on the stack from constants"},
+        {"JassLocalVarDesc::ctor", "", "1.27a",
+         "one constructor for every variable kind (JassVarDesc::ctor; 1.26a's local-only wrapper has no callers)"},
+        {"JassVarDesc::ctor", "1.27a", "", "split into one constructor per kind (JassLocalVarDesc::ctor for locals)"},
+        {"__report_gsfailure", "", "1.22a", "MSVC 6 has no /GS checks"},
+        {"CGameUI.healthbars", "", "1.22a", "no Always Show Health Bars option yet (no healthbars string in either file)"},
+        {"CNetEventSyncStoredInteger::Init", "", "1.22a", "inlined: CNetEventGameCache::Init and the vtable instead"},
+        {"NetSendAction", "", "1.22a", "its callers serialize the action inline, then NetScheduleAction"},
+        {"NetSendLobbyEvent", "", "1.22a",
+         "its callers serialize the message inline: NetSendLobbyMessage and its parts instead"},
+        {"Scheduler::SetPeriod", "", "1.22a",
+         "no maxfps option, and no settable frame period: War3.exe's scheduler keeps none"},
+    };
+    auto lacks = [](const Absent& a, const std::string& build) {
+        return build >= a.from && (!*a.until || build < a.until);
+    };
+    std::vector<mappings::Build> references;
+    for (size_t i = 0; i < mappings::kEmbeddedFileCount; ++i) {
+        std::string name = mappings::kEmbeddedFiles[i].name;
+        if (name != "1.27b.json" && name != "1.26a.json") continue;
+        references.emplace_back();
+        CHECK(parse_text(mappings::kEmbeddedFiles[i].text, references.back()).ok);
+    }
+    CHECK_EQ(references.size(), size_t(2));
+    std::vector<std::string> wanted;
+    for (const mappings::Build& r : references) {
+        for (const mappings::Symbol& sym : r.symbols) {
+            if (std::find(wanted.begin(), wanted.end(), sym.name) == wanted.end()) wanted.push_back(sym.name);
+        }
+    }
+    std::vector<std::string> used;
+    for (size_t i = 0; i < mappings::kEmbeddedFileCount; ++i) {
+        mappings::Build b;
+        if (!parse_text(mappings::kEmbeddedFiles[i].text, b).ok || b.module != "game.dll") continue;
+        for (const std::string& name : wanted) {
+            if (b.find(name)) continue;
+            bool listed = false;
+            for (const Absent& a : kAbsent) {
+                if (name == a.name && lacks(a, b.name)) {
+                    listed = true;
+                    used.push_back(a.name);
+                }
+            }
+            if (!listed) test::fail(__FILE__, __LINE__, b.name + " doesn't map \"" + name + "\" (1.27b or 1.26a does)");
+        }
+        // A listed name a build maps after all: the list is out of date.
+        for (const Absent& a : kAbsent) {
+            if (lacks(a, b.name) && b.find(a.name)) {
+                test::fail(__FILE__, __LINE__, b.name + " maps \"" + a.name + "\", listed as missing: " + a.why);
+            }
+        }
+    }
+    for (const Absent& a : kAbsent) {
+        if (std::find(used.begin(), used.end(), a.name) == used.end()) {
+            test::fail(__FILE__, __LINE__, std::string("\"") + a.name + "\" is listed as missing, but no build lacks it");
+        }
+    }
+}
+
 // "module": a file can describe another DLL; each binds only as its own.
 TEST(mappings_module_field) {
     mappings::Build b;
@@ -389,6 +487,63 @@ TEST(mappings_function_size) {
     CHECK(has_error_containing(r, "symbol \"Short\": \"size\" must be at least as long as \"bytes\""));
     CHECK(has_error_containing(r, "symbol \"Long\": \"size\" runs past the end of the image"));
     CHECK(has_error_containing(r, "symbol \"Data\": only functions have a \"size\""));
+}
+
+// "is": a vtable's classes, for builds without RTTI; "module": a symbol in
+// War3.exe (game.dll imports much of the engine from it before 1.22a), its
+// RVA not bounded by game.dll's image.
+TEST(mappings_classes_and_symbol_module) {
+    mappings::Build b;
+    auto r = parse_text(with_symbols(R"j(
+        "CMainMenu.vtable": {"kind": "data", "rva": "0x100", "is": ["CMainMenu", "CFrame", "CLayoutFrame"]},
+        "UITimer::Fire": {"kind": "function", "rva": "0x410d0", "conv": "fastcall", "sig": "int(void* a, void* b)",
+                          "module": "war3.exe", "bytes": "8b 42 18 a3 ac f7 45 00"},
+        "Timers": {"kind": "data", "rva": "0x5f7ac", "module": "war3.exe"},
+        "Import.AIL_open_digital_driver": {"kind": "import", "rva": "0x4b744", "conv": "stdcall",
+                                           "sig": "void*(uint32_t a, int32_t b, int32_t c, uint32_t d)",
+                                           "target": "mss32.dll!_AIL_open_digital_driver@16", "module": "war3.exe"}
+    )j"), b);
+    for (const std::string& e : r.errors) test::fail(__FILE__, __LINE__, e);
+    const mappings::Symbol* vt = b.find("CMainMenu.vtable");
+    CHECK(vt && vt->classes.size() == 3 && vt->classes[1] == "CFrame" && vt->module.empty());
+    const mappings::Symbol* fire = b.find("UITimer::Fire");
+    CHECK(fire && fire->module == "war3.exe" && fire->value == 0x410d0);
+    CHECK(b.find("Timers") && b.find("Timers")->module == "war3.exe");
+    const mappings::Symbol* open = b.find("Import.AIL_open_digital_driver");
+    CHECK(open && open->module == "war3.exe" && open->kind == mappings::Kind::Import);
+
+    r = parse_text(with_symbols(R"j(
+        "NoClasses": {"kind": "data", "rva": "0x100", "is": []},
+        "BadName": {"kind": "data", "rva": "0x100", "is": ["CFrame", "not a name"]},
+        "OnFunction": {"kind": "function", "rva": "0x100", "conv": "cdecl", "sig": "void(void)", "is": ["CFrame"]},
+        "OtherModule": {"kind": "data", "rva": "0x100", "module": "storm.dll"},
+        "ModuleOffset": {"kind": "offset", "value": "0x10", "module": "war3.exe"},
+        "Outside": {"kind": "data", "rva": "0x2000"}
+    )j"), b);
+    CHECK(!r.ok);
+    for (const char* name : {"NoClasses", "BadName", "OnFunction"}) {
+        CHECK(has_error_containing(r, (std::string("\"") + name + "\": \"is\" must be a list").c_str()));
+    }
+    for (const char* name : {"OtherModule", "ModuleOffset"}) {
+        CHECK(has_error_containing(r, (std::string("\"") + name + "\": \"module\" can only be").c_str()));
+    }
+    CHECK(has_error_containing(r, "\"Outside\": rva is outside the image"));
+}
+
+// A symbol in War3.exe binds none of Tome's fields: they're game.dll RVAs.
+TEST(mappings_bind_refuses_other_modules) {
+    mappings::Build b;
+    auto r = parse_text(with_symbols(R"j(
+        "RCString::GetText": {"kind": "function", "rva": "0x100", "conv": "thiscall", "sig": "void(void* s)",
+                              "module": "war3.exe", "bytes": "55 8b ec 83 ec"}
+    )j"), b);
+    for (const std::string& e : r.errors) test::fail(__FILE__, __LINE__, e);
+    std::vector<std::string> errors;
+    BuildMappings bound;
+    CHECK(!bind_build(b, bound, errors));
+    bool found = false;
+    for (const std::string& e : errors) found = found || e == "\"RCString::GetText\" is mapped in war3.exe; Tome needs it in game.dll";
+    CHECK(found);
 }
 
 // A header field it does have must be the running build's.

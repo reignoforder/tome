@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds the book (docs/, book.toml: `make book`) and publishes it on GitHub
+# Pages. Runs only when asked ("Run workflow" in the Actions tab, or
+# `gh workflow run book.yml`), and for a v* tag, so the website follows the
+# releases rather than every push. Pages must be turned on for the
+# repository once (Settings > Pages > Source: GitHub Actions). The site also
+# has the PDF (`make book pdf`, Typst) as tome.pdf, behind a PDF button in its
+# top bar (book/tome.js). mdBook and Typst are pinned releases, checked
+# against their SHA-256; actions are pinned to commits (the version in a
+# comment), like ci.yml.
+name: Book
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  MDBOOK_VERSION: v0.5.4
+  MDBOOK_SHA256: 5222beabd3e37dc5be0d18ff99b79058469354db5c220153a1b92db5ba12be89
+  TYPST_VERSION: v0.15.1
+  TYPST_SHA256: a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - name: Install mdBook
+        run: |
+          curl -sSL -o mdbook.tar.gz \
+            "https://github.com/rust-lang/mdBook/releases/download/${MDBOOK_VERSION}/mdbook-${MDBOOK_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "${MDBOOK_SHA256}  mdbook.tar.gz" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin" && tar xzf mdbook.tar.gz -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install Typst
+        run: |
+          curl -sSL -o typst.tar.xz \
+            "https://github.com/typst/typst/releases/download/${TYPST_VERSION}/typst-x86_64-unknown-linux-musl.tar.xz"
+          echo "${TYPST_SHA256}  typst.tar.xz" | sha256sum -c -
+          tar xJf typst.tar.xz --strip-components=1 -C "$HOME/.local/bin" typst-x86_64-unknown-linux-musl/typst
+      - name: Check the links
+        run: python3 -I tools/check-book.py
+      - name: Build
+        run: mdbook build
+      - name: Build the PDF
+        run: python3 -I tools/book-pdf.py --output build/book/tome.pdf
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        with:
+          path: build/book
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

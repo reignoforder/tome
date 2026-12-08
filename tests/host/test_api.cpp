@@ -12,6 +12,8 @@
 #include "hooks.h"
 #include "core/keys.h"
 #include "keybinds.h"
+#include "language.h"
+#include "core/i18n.h"
 #include "main_thread.h"
 #include "mod_manager.h"
 #include "patches.h"
@@ -508,8 +510,9 @@ TEST(host_tome_settings_patch_switches) {
     CHECK_EQ(tome::tome_settings::patch_off("blp-guard"), std::string("turned off in Tome > Settings"));
     CHECK(tome::tome_settings::patch_off("memhack-guard").empty());
     const tome::settings::Schema& schema = tome::tome_settings::schema_with_patches();
-    // One per patch but widescreen, whose own setting governs it.
-    CHECK_EQ(schema.settings.size(), tome::tome_settings::schema().settings.size() + tome::patches::all().size() - 1);
+    // The language first, then one per patch but widescreen, whose own setting governs it.
+    CHECK_EQ(schema.settings.size(), tome::tome_settings::schema().settings.size() + tome::patches::all().size());
+    CHECK_EQ(schema.settings[0].key, std::string(tome::tome_settings::kLanguage));
     for (const tome::patches::Patch* p : tome::patches::all()) {
         CHECK(!schema.find(tome::tome_settings::patch_key(p->name)) == (std::string_view(p->name) == "widescreen"));
     }
@@ -524,6 +527,43 @@ TEST(host_tome_settings_patch_switches) {
     CHECK(tome::tome_settings::patch_off("blp-guard").empty());
     CHECK(!tome::tome_settings::patch_off("memhack-guard").empty());
     CHECK(tome::tome_settings::set("patch.memhack-guard", tome::json::Value::boolean(true), error));
+}
+
+// A player's catalog in tome/lang/ replaces the built-in one of its language;
+// one that can't be read is left out with a warning. The Language setting
+// picks it, applies at once and goes back to English.
+TEST(host_language_from_tome_lang) {
+    Home home;
+    Session session;
+    CHECK(session.start(home));
+    CreateDirectoryW((home.paths().tome_dir + L"\\lang").c_str(), nullptr);
+    CHECK(home.write(L"tome\\lang\\mine.json", R"({"language": "de", "name": "Deutsch", "english_name": "German",
+                                                    "strings": {"Enable": "Einschalten", "{0} x": "kein Platzhalter"}})"));
+    CHECK(home.write(L"tome\\lang\\broken.json", "{\"language\": "));
+    CHECK(home.write(L"tome\\settings.json", "{\"language\": \"de\"}"));
+    tome::language::load(&home.paths());
+    tome::tome_settings::load(&home.paths());
+    tome::tome_settings::init();
+    tome::language::init();
+    CHECK_LOG("Language: tome/lang/broken.json: line 1");
+    CHECK_LOG("Language: tome/lang/mine.json: \"{0} x\": uses other placeholders");
+    CHECK_LOG("Language: de, from Tome > Settings; catalogs: de (tome/lang/mine.json, 1 texts)");
+    CHECK_EQ(tome::i18n::tr("Enable"), std::string("Einschalten"));
+    CHECK_EQ(tome::language::current_code(), std::string("de"));
+    const tome::settings::Schema menu = tome::tome_settings::menu_schema();
+    CHECK_EQ(menu.settings[0].title, std::string("Language"));  // mine doesn't translate it
+    bool listed = false;
+    for (const tome::settings::Choice& c : menu.settings[0].choices) listed |= c.value == "de" && c.title == "Deutsch (German)";
+    CHECK(listed);
+
+    std::string error;
+    CHECK(tome::tome_settings::set(tome::tome_settings::kLanguage, tome::json::Value::string("en"), error));
+    CHECK_LOG("Language: en, from Tome > Settings");
+    CHECK_EQ(tome::i18n::tr("Enable"), std::string("Enable"));
+    CHECK(!tome::tome_settings::set(tome::tome_settings::kLanguage, tome::json::Value::string("xx"), error));
+    // The built-in catalogs again, for the tests after this one.
+    tome::language::load(nullptr);
+    tome::language::apply("en", false);
 }
 
 // A patch's variant for a build: the one naming it, else the default; none

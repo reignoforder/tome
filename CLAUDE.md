@@ -1,7 +1,8 @@
 # Tome: notes for working in this repo
 
 Tome is a Fabric-style mod loader for Warcraft III **1.27b** (game.dll
-1.27.1.7085, 32-bit) and 1.26a, Reign of Chaos and The Frozen Throne (one
+1.27.1.7085, 32-bit), 1.26a and the builds from 1.21b to 1.27a (a mapping
+file each in `mappings/`; the list for players: `docs/players/game-versions.md`), Reign of Chaos and The Frozen Throne (one
 game.dll runs both; `war3.exe -classic` is Reign of Chaos). Start with `docs/ROADMAP.md` (what's next), then
 `docs/architecture.md` (how it works) and `docs/reverse-engineering.md`
 (game internals, addresses, methods). `docs/research.md` is the original
@@ -24,6 +25,8 @@ make container-fuzz FUZZ_SECONDS=30       # the same in the container (build-con
 tools/gen-rust-bindings.sh               # after changing tome.h: regenerate sdk/rust/tome-sys (bindgen)
 tools/gen-wasm-consts.py                 # after changing tome.h's enums: regenerate the Wasm SDKs' constants (C and Rust)
 make sdk                                 # build/tome-sdk-<version>.zip, the SDK for mod makers
+make book / make book serve             # the docs as an mdBook (docs/SUMMARY.md, book.toml) into build/book/; needs `cargo install mdbook`
+make book pdf                            # the same as a PDF (Typst, tools/book-pdf.py, book/pdf/style.typ): build/book-pdf/
 tools/release_sign.py sign|verify ...    # release signatures (SHA256SUMS.sig); releases, keys, reproducible builds: docs/releasing.md
 make container-test / container-e2e      # the same in a podman/docker image (tools/container/); CI runs container-test (.github/workflows/ci.yml: on demand and v* tags, in the image's `ci` stage)
 make deploy INSTALL_DIR=<game folder>    # copy tome.mix into a game folder (never input/): only when asked to
@@ -49,6 +52,11 @@ default) puts it in its own Xvfb; `tools/game.sh` shows it on screen unless
 - Mod lifecycle and anything touching game state runs on the **main thread**
   (`main_thread::post`).
 - Portable logic goes in `loader/src/core/` with unit tests; Windows code goes in `loader/src/`.
+- The docs are a book (`docs/`, mdBook): a new page goes into `docs/SUMMARY.md`,
+  and links stay inside `docs/` (a file elsewhere gets its GitHub URL, or an
+  `{{#include}}` page like `docs/contributing.md`); `tools/check-book.py`
+  (a test) checks both. Changing what players or mod makers see means its
+  page in `docs/players/` or `docs/modding/` too, not only `docs/architecture.md`.
 - Prefer a deterministic test over an e2e check: loader behavior goes in
   `tests/host/` (fake game image, `harness.h`), patching real game code in
   `tests/game/`; the e2e test is for what needs the game running. The fake
@@ -64,6 +72,10 @@ default) puts it in its own Xvfb; `tools/game.sh` shows it on screen unless
   it's the second line): `tools/spdx.py` adds them, a test checks. Third-party code linked into
   the binaries gets its license text in `loader/third_party/` and a row in
   its `NOTICES.md` (packed into the zips' `licenses/`).
+- Text Tome shows players goes through `i18n::tr`/`tr_n` with the literal
+  English text (`docs/translating.md`); logs stay English. After adding or
+  changing such text, run `tools/i18n.py update` on each catalog in `lang/`
+  and `lang/drafts/` (a test fails on texts no longer in the code).
 - Code style: C++20, no exceptions/RTTI, `TOME_INFO`/`WARN`/`ERROR` logging.
   The mod API in `sdk/include/tome/tome.h` is plain C and append-only.
   After changing it, run `tools/gen-rust-bindings.sh` (a test checks). The
@@ -142,7 +154,10 @@ default) puts it in its own Xvfb; `tools/game.sh` shows it on screen unless
   mod menu logs each page (`Mod menu page: settings hello`); the test map
   logs `e2e: ...` lines.
 - **Check `ret N` before mapping a function's `sig`.** A hook pops what
-  the signature says; one stack argument too few crashed the game.
+  the signature says; one stack argument too few crashed the game (twice:
+  1.21b's lobby send takes a recipient list). `tools/re/check_rets.py`
+  checks every mapped signature against its code's `ret N` (the test
+  `tome_mapping_rets`, skipped without capstone).
 - **A game on screen reads your real mouse:** once its window has the focus
   (`restore@ms`), a cursor at or past the window's edge scrolls the camera,
   off the map into black. For screenshots of a game, set

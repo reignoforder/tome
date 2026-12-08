@@ -11,6 +11,7 @@
 #include "game_build.h"
 #include "handshake.h"
 #include "keybinds.h"
+#include "language.h"
 #include "log.h"
 #include "main_thread.h"
 #include "mod_manager.h"
@@ -22,6 +23,7 @@
 #include "patches.h"
 #include "paths.h"
 #include "tome_settings.h"
+#include "ui_font.h"
 #include "update_check.h"
 #include "watcher.h"
 
@@ -45,6 +47,8 @@ std::vector<std::string> g_layout_notes;  // from migrate_layout, logged once th
 bool g_menu_hooks_ok = false;
 std::string g_menu_hooks_report;
 std::string g_menu_reload_report;
+bool g_ui_font_ok = false;
+std::string g_ui_font_report;
 bool g_events_ok = false;
 std::string g_events_report;
 
@@ -293,6 +297,10 @@ DWORD bootstrap() {
         } else {
             TOME_ERROR("Mod menu unavailable: %s", g_menu_hooks_report.c_str());
         }
+        if (g_menu_hooks_ok) {
+            if (g_ui_font_ok) TOME_INFO("Fonts: %s", g_ui_font_report.c_str());
+            else TOME_WARN("Fonts: %s", g_ui_font_report.c_str());
+        }
         if (g_esc_hooks_ok) {
             TOME_INFO("Mod menu in games: %s", g_esc_hooks_report.c_str());
         } else if (g_menu_hooks_ok) {
@@ -353,6 +361,7 @@ DWORD bootstrap() {
     overlay::log_probe();
 
     tome_settings::init();
+    language::init();
     harden_heap();
     HWND window = find_game_window(60000);
     if (window && main_thread::install(window)) {
@@ -416,6 +425,8 @@ void start_bootstrap(HMODULE self) {
     }
     // Which built-in patches the player turned off: -tomenopatch counts even
     // without Tome's folders (no settings file then).
+    // The languages first: the Language setting chooses among them.
+    language::load(g_paths_ok ? &g_paths : nullptr);
     tome_settings::load(g_paths_ok ? &g_paths : nullptr);
     HMODULE game = GetModuleHandleW(L"game.dll");
     g_game_loaded_at_attach = game != nullptr;
@@ -447,6 +458,9 @@ void start_bootstrap(HMODULE self) {
                 // Only a start whose main menu Tome can see counts (crash_loop.h).
                 if (g_menu_hooks_ok && !text::iequals(g_paths.host_exe, L"worldedit.exe")) crash_loop::count_start();
                 if (g_menu_hooks_ok) mod_menu::reload_frame_definitions(g_menu_reload_report);
+                if (g_menu_hooks_ok) {
+                    g_ui_font_ok = ui_font::install(reinterpret_cast<uintptr_t>(game), *g_early_build, g_ui_font_report);
+                }
                 g_events_ok = events::install(reinterpret_cast<uintptr_t>(game), *g_early_build, g_events_report);
                 if (g_events_ok) {
                     g_handshake_ok = handshake::install(reinterpret_cast<uintptr_t>(game), *g_early_build,

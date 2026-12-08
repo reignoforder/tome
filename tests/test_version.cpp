@@ -138,6 +138,17 @@ TEST(game_versions_and_aliases) {
     CHECK_EQ(std::string(game_version_alias(gv)), std::string("1.27b"));
     CHECK(!parse_game_version("1.27z", gv));
     CHECK(!parse_game_version("1.2.3.4.5", gv));
+    // Every mapped build has its name, both ways (the file versions of
+    // their game.dll).
+    const char* const names[][2] = {{"1.22a", "1.22.0.6328"}, {"1.23a", "1.23.0.6352"}, {"1.24a", "1.24.0.6372"},
+                                    {"1.24b", "1.24.1.6374"}, {"1.24c", "1.24.2.6378"}, {"1.24d", "1.24.3.6384"},
+                                    {"1.24e", "1.24.4.6387"}, {"1.25b", "1.25.1.6397"}, {"1.26a", "1.26.0.6401"},
+                                    {"1.27a", "1.27.0.52240"}};
+    for (const auto& n : names) {
+        CHECK(parse_game_version(n[0], gv));
+        CHECK_EQ(gv.to_string(), std::string(n[1]));
+        CHECK_EQ(std::string(game_version_alias(gv)), std::string(n[0]));
+    }
 }
 
 TEST(game_ranges) {
@@ -154,6 +165,9 @@ TEST(game_ranges) {
     CHECK(game_in("*", "1.20.4.6074"));
     CHECK(game_in("1.24e || 1.26a", "1.26a"));
     CHECK(!game_in("1.24e || 1.26a", "1.27b"));
+    CHECK(game_in(">=1.22a <1.25", "1.24c"));
+    CHECK(!game_in(">=1.22a <1.25", "1.21b"));
+    CHECK(game_in("1.24", "1.24a"));
 
     GameVersionRange range;
     std::string err;

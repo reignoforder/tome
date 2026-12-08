@@ -52,12 +52,38 @@ int spawn(const char* name) {
     si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
     si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
     si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+    // Keep War3.exe's place free before the process starts filling its low
+    // addresses: before 1.22a game.dll imports from War3.exe, which loads
+    // only at 0x400000 (no relocations). The game tests are linked elsewhere
+    // and release it just before loading War3.exe (test_game.cpp). Wine
+    // sometimes has something there already in a new process: that one is
+    // ended and another started. Where this program itself sits there, the
+    // reservation can't be had, and isn't needed.
+    constexpr uintptr_t kWar3 = 0x400000, kWar3Size = 0x200000;
+    const auto self_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    const bool want_low = self_base >= kWar3 + kWar3Size || self_base + 0x1000 <= kWar3;
     PROCESS_INFORMATION pi = {};
-    std::fflush(stdout);
-    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &si, &pi)) {
-        std::printf("  couldn't start a process for %s (error %lu)\n", name, GetLastError());
-        return 2;
+    for (int attempt = 0;; ++attempt) {
+        std::fflush(stdout);
+        if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_SUSPENDED, nullptr, nullptr, &si,
+                            &pi)) {
+            std::printf("  couldn't start a process for %s (error %lu)\n", name, GetLastError());
+            return 2;
+        }
+        if (!want_low || VirtualAllocEx(pi.hProcess, reinterpret_cast<void*>(kWar3), kWar3Size, MEM_RESERVE,
+                                        PAGE_NOACCESS)) {
+            break;
+        }
+        if (attempt == 19) {
+            std::printf("  0x400000 was taken in 20 new processes for %s; going on without it\n", name);
+            break;
+        }
+        TerminateProcess(pi.hProcess, 2);
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
     }
+    ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
     DWORD exit_code = 2;
     if (WaitForSingleObject(pi.hProcess, kTimeoutMs) == WAIT_TIMEOUT) {

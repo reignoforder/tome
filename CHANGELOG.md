@@ -90,7 +90,8 @@ frames, and the installed mods' list for mod managers.
   and its name table, so its name and context can be created again, and
   every pointer, JASS id and handle for it stops being a frame. Called from
   a click callback, it happens right after the click. Not for the game's own
-  frames or Tome's; 1.27b only (1.26a's destructor slot isn't mapped).
+  frames or Tome's. Every supported build (the slot is the same from 1.21b
+  to 1.27b).
 - **Mods: the lobby** (API version 21): a `"sync": "required"` mod can talk
   to its copies in a LAN or Battle.net game's lobby, before the game starts
   (`lobby_send`, `on_lobby_message`: up to 1 KiB, hidden lobby chat lines
@@ -104,6 +105,66 @@ frames, and the installed mods' list for mod managers.
   player the seed of a map to generate and starts once they all have it).
   WebAssembly mods get `lobby_show` and `lobby_start`; the rest is for
   DLL mods for now.
+
+- **Tome in other languages**: the mod menu, Tome's settings and the
+  restart prompt can be translated, German first. Tome > Settings >
+  Language picks one; Automatic (the default) follows Windows' display
+  language. Translations are JSON catalogs (`lang/`, compiled in); a
+  player's own in `tome/lang/` adds a language or replaces a built-in one,
+  to try a translation without building Tome (`docs/translating.md`,
+  `tools/i18n.py`). German, Russian and Simplified Chinese are included.
+  The English game's font has no Cyrillic or Chinese letters, so Tome's
+  own frames get one from the game's files that has every letter of the
+  language (Nimrod MT for Russian, Song Light for Chinese); the game's
+  own text, and Tome's in English and German, keep the game's font.
+
+- **More game versions: 1.22a to 1.27a.** Tome now runs on 1.22a, 1.23a,
+  1.24a, 1.24b, 1.24c, 1.24d, 1.24e, 1.25b and 1.27a, besides 1.26a and
+  1.27b, with every feature and built-in patch of 1.26a (1.27a: of 1.27b,
+  but its command card setters are 1.26a's). Mods name them in
+  `"game"` (`"1.24e"`, `">=1.22a"`). Their mappings were made by a new
+  maintainer tool, `tools/re/port_mappings.py`, which ports a build's
+  mapping to another one by matching their code, and checked by the game
+  tests and the e2e test on each version's own files. memhack-guard is
+  skipped on 1.22a and 1.23a: a local can't change a global's type there.
+- **Supported game versions page** (`docs/players/game-versions.md`): the
+  twelve versions with their `game.dll` versions, what works on each, the
+  fixes that depend on the version and why, and what isn't supported;
+  linked from the README, installing and troubleshooting.
+- **And 1.21b**, the last build before 1.22a's new compiler. Much of its
+  engine is in War3.exe, so a mapping can now place a function there
+  (`"module": "war3.exe"`, also on an import), and Tome hooks it there;
+  its frame classes come from the mapping (`"is"`), as the build has no
+  RTTI. Every built-in patch that 1.21b's bugs need applies there, the
+  widescreen fix with its UI part, and the sound start-up waits for mods
+  through War3.exe's import of Miles. The game has no Always Show Health
+  Bars option yet (`CGameUI.healthbars` isn't mapped). Builds before 1.21b
+  aren't supported: their War3.exe is copy protected (SafeDisc), which
+  doesn't run under Wine or on current Windows.
+- **Every build maps what 1.27b and 1.26a map**, except what isn't in that
+  build's code (a test lists each such name, the builds that lack it and
+  why): the gateways loader, the slider setter, the Direct3D window
+  procedure and the sprite view on 1.22a to 1.26a, and the graphics device,
+  the Options screen, the JASS scanner, the JASS variable constructor
+  (`JassVarDesc::ctor`) and more on 1.21b.
+- **d3d-reset-lights on Direct3D 8**: 1.26a and older use Direct3D 8, whose
+  LightEnable is another vtable slot than Direct3D 9's; the patch called
+  Direct3D 9's slot on those builds (`EndStateBlock` there, with the wrong
+  arguments). The slot now comes from the mapping.
+- **The handshake on 1.21b to 1.23a** no longer lists memhack-guard as
+  turned off (`patch:memhack-guard off #0`): it's skipped there because
+  those builds don't have the bug, which is the same as being in force.
+- **1.21b's lobby and chat box**: the handshake never saw 1.21b's LAN lobby
+  (no required-mods check there), and mods' keys fired while a player typed
+  a chat line in a game: the build has no RTTI, and its mapping lacked the
+  two classes' vtables (`CGameChatroom`, `CChatEditBar`). A test now checks
+  that every class Tome looks for is in the mapping. And its lines went out
+  wrong: 1.21b's lobby send takes a message the sender builds, not the
+  event (its old mapping had one stack argument too few, which corrupted
+  the stack and crashed the other player's game). Tome now builds the
+  message as 1.21b's own code does. A new maintainer check
+  (`tools/re/check_rets.py`, the test `tome_mapping_rets`) compares every
+  mapped signature with the `ret N` of its code, on every build.
 
 - **Built-in patches can be turned off**: each has a switch in Tome >
   Settings ("Patch: <name>", on by default, from the next start), and
@@ -183,12 +244,18 @@ frames, and the installed mods' list for mod managers.
   sides. Battle.net's login doors are stretched across the window (in
   proportion they left black sides, with the fields and buttons off the
   doors), and so is the layer that dims a menu behind a dialog (it left a
-  bright strip at the left). Battle.net's button bar keeps its buttons on
+  bright strip at the left), and so is the Campaign screen's fade to black
+  (it covered only the middle 4:3, the old menu showing at the sides while
+  the screen went black). Battle.net's button bar keeps its buttons on
   their slots: its left part stays at the window's left, its end goes to
   the right edge, and empty slots fill the space between.
   A menu follows the window when its size changes (leaving fullscreen
   after a click on Battle.net's banner drew the right panel at its 4:3
   place, its edge a bar down the middle, until the next screen).
+- **Widescreen: cinematics span the window.** The panel under a
+  cinematic's subtitles and the letterbox bar at the top were 0.8 wide, as
+  for a 4:3 screen: the panel, held by its right corner, left the bottom
+  left of a wide window open beside the speaker's portrait.
 - **Widescreen: the cursor is drawn where it points.** It was stretched with
   the menus' full-screen art, so in a wide window it was drawn further right
   than the pointer (a third at 16:9, in menus and games), and clicks landed

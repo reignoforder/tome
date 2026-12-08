@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mod_menu_model.h"
 
+#include "i18n.h"
+
 #include <algorithm>
 #include <cstdio>
 
 namespace tome::menu {
 namespace {
+
+using i18n::tr;
 
 const char* const kGray = "|cff999999";
 const char* const kGreen = "|cff7fff7f";
@@ -108,16 +112,16 @@ std::string display_name(const ModStatus& m) {
 std::string status_line(const ModStatus& m) {
     std::string info;
     if (m.running) {
-        info = colored(kGreen, "Active");
+        info = colored(kGreen, tr("Active"));
     } else if (m.state == "disabled") {
-        info = colored("|cffa0a0a0", m.reason.empty() ? "Disabled" : "Disabled (" + m.reason + ")");
+        info = colored("|cffa0a0a0", m.reason.empty() ? tr("Disabled") : tr("Disabled ({0})", {m.reason}));
     } else if (m.state == "waiting") {
-        info = colored(kYellow, "Waiting (" + m.reason + ")");
+        info = colored(kYellow, tr("Waiting ({0})", {m.reason}));
     } else if (m.state == "approval") {
         const bool changed = m.approval == "changed";
-        if (m.approval == "signer") info = colored(kRed, "Signer changed: not allowed yet");
-        else if (m.code_kind == "assets") info = colored(kYellow, changed ? "Files changed: not allowed yet" : "New files: not allowed yet");
-        else info = colored(kYellow, changed ? "Code changed: not allowed yet" : "New code: not allowed yet");
+        if (m.approval == "signer") info = colored(kRed, tr("Signer changed: not allowed yet"));
+        else if (m.code_kind == "assets") info = colored(kYellow, changed ? tr("Files changed: not allowed yet") : tr("New files: not allowed yet"));
+        else info = colored(kYellow, changed ? tr("Code changed: not allowed yet") : tr("New code: not allowed yet"));
     } else {
         info = colored(kRed, ellipsize(first_line(m.reason.empty() ? m.state : m.reason), 60));
     }
@@ -129,7 +133,7 @@ std::string status_line(const ModStatus& m) {
 }
 
 // A row with text only, for an empty list.
-Row message_row(const char* name, const char* info) {
+Row message_row(const std::string& name, const std::string& info) {
     Row r;
     r.name = name;
     r.info = info;
@@ -149,64 +153,67 @@ std::string details_body(const ModStatus& m, const Data& data) {
         line(m.description);
         line("");
     }
-    if (!m.authors.empty()) line(colored(kGray, "Authors: ") + join(m.authors, ", "));
-    line(colored(kGray, "Id: ") + (m.id.empty() ? "?" : m.id) + colored(kGray, m.package ? "    Package: " : "    Folder: ") +
-         "tome\\mods\\" + m.folder);
-    if (m.sync == "required") line(colored(kGray, "Sync: ") + "required, every player needs it");
-    else if (m.sync == "client") line(colored(kGray, "Sync: ") + "client, only you");
-    if (m.reload == "live") line(colored(kGray, "Turning it on or off: ") + "applies at once");
-    else if (m.reload == "map") line(colored(kGray, "Turning it on or off: ") + "applies at the next map");
-    else if (m.reload == "restart") line(colored(kGray, "Turning it on or off: ") + "needs a restart");
-    line(colored(kGray, "Status: ") + status_line(m));
+    if (!m.authors.empty()) line(colored(kGray, tr("Authors:") + " ") + join(m.authors, ", "));
+    line(colored(kGray, tr("Id:") + " ") + (m.id.empty() ? "?" : m.id) +
+         colored(kGray, "    " + (m.package ? tr("Package:") : tr("Folder:")) + " ") + "tome\\mods\\" + m.folder);
+    const std::string sync = colored(kGray, tr("Sync:") + " ");
+    if (m.sync == "required") line(sync + tr("required, every player needs it"));
+    else if (m.sync == "client") line(sync + tr("client, only you"));
+    const std::string toggling = colored(kGray, tr("Turning it on or off:") + " ");
+    if (m.reload == "live") line(toggling + tr("applies at once"));
+    else if (m.reload == "map") line(toggling + tr("applies at the next map"));
+    else if (m.reload == "restart") line(toggling + tr("needs a restart"));
+    line(colored(kGray, tr("Status:") + " ") + status_line(m));
     if (!m.code_hash.empty()) {
-        line(colored(kGray, m.code_kind == "assets" ? "Files SHA-256: " : "Code SHA-256: ") + m.code_hash);
-        line(colored(kGray, "Signed by: ") + (m.signer.empty() ? "not signed" : m.signer));
+        line(colored(kGray, (m.code_kind == "assets" ? tr("Files SHA-256:") : tr("Code SHA-256:")) + " ") + m.code_hash);
+        line(colored(kGray, tr("Signed by:") + " ") + (m.signer.empty() ? tr("not signed") : m.signer));
     }
     if (m.state == "approval") {
         line("");
         line(colored(kYellow, m.code_kind == "scripts"
-                                  ? "This mod replaces game scripts, which run in every game. Enable it only if you "
-                                    "trust where it came from."
+                                  ? tr("This mod replaces game scripts, which run in every game. Enable it only if "
+                                       "you trust where it came from.")
                               : m.code_kind == "wasm"
-                                  ? "This mod runs WebAssembly code in a sandbox, which can only use what Tome gives "
-                                    "it, and the game reads its files with loaders that trust them. Enable it only if "
-                                    "you trust where it came from."
+                                  ? tr("This mod runs WebAssembly code in a sandbox, which can only use what Tome "
+                                       "gives it, and the game reads its files with loaders that trust them. Enable "
+                                       "it only if you trust where it came from.")
                               : m.code_kind == "assets"
-                                  ? "This mod adds game files (models, textures, sounds, UI), which the game's own "
-                                    "loaders trust. Enable it only if you trust where it came from."
-                                  : "This mod runs native code with full access to your computer. Enable it only if "
-                                    "you trust where it came from."));
+                                  ? tr("This mod adds game files (models, textures, sounds, UI), which the game's "
+                                       "own loaders trust. Enable it only if you trust where it came from.")
+                                  : tr("This mod runs native code with full access to your computer. Enable it "
+                                       "only if you trust where it came from.")));
         if (m.approval == "signer") {
             line(colored(kRed, m.signer.empty()
-                                   ? "The version you allowed was signed by its author; this one isn't signed at all."
-                                   : "The version you allowed was signed by another key: this may not be from the "
-                                     "same author."));
+                                   ? tr("The version you allowed was signed by its author; this one isn't signed "
+                                        "at all.")
+                                   : tr("The version you allowed was signed by another key: this may not be from "
+                                        "the same author.")));
         }
     }
 
     if (m.running && m.profile.calls > 0) {
         const std::string time = profile::describe(m.profile);
-        line(colored(kGray, "Time: ") + (m.profile.average_ms > profile::kSlowMs ? colored(kYellow, time) : time));
+        line(colored(kGray, tr("Time:") + " ") + (m.profile.average_ms > profile::kSlowMs ? colored(kYellow, time) : time));
     }
 
     std::vector<std::string> keybinds;
     for (const keys::Binding& b : data.keybinds) {
         if (b.mod == m.id) keybinds.push_back(b.label + " (" + keys::format(b.key) + ")");
     }
-    if (!keybinds.empty()) line(colored(kGray, "Keybinds: ") + join(keybinds, ", "));
+    if (!keybinds.empty()) line(colored(kGray, tr("Keybinds:") + " ") + join(keybinds, ", "));
 
     std::vector<std::string> problems;
     if (m.state == "error" && !m.reason.empty()) {
         if (m.errors.empty()) problems.push_back(colored(kRed, m.reason));
         for (const std::string& e : m.errors) problems.push_back(colored(kRed, e));
-        if (!m.crash_calls.empty()) problems.push_back(colored(kRed, "  called from (likely): " + m.crash_calls));
+        if (!m.crash_calls.empty()) problems.push_back(colored(kRed, "  " + tr("called from (likely): {0}", {m.crash_calls})));
     }
-    if (!m.settings_error.empty()) problems.push_back(colored(kRed, "Settings: " + m.settings_error));
+    if (!m.settings_error.empty()) problems.push_back(colored(kRed, tr("Settings: {0}", {m.settings_error})));
     for (const std::string& w : m.warnings) problems.push_back(colored(kYellow, w));
     if (!m.assets_pending.empty()) problems.push_back(colored(kYellow, m.assets_pending));
     if (!problems.empty()) {
         line("");
-        line(colored(kWhite, "Problems"));
+        line(colored(kWhite, tr("Problems")));
         for (const std::string& p : problems) line(p);
     }
     if (!body.empty()) body.pop_back();
@@ -216,9 +223,9 @@ std::string details_body(const ModStatus& m, const Data& data) {
 void build_list(const State& state, const Data& data, int rows, View& view) {
     size_t active = 0;
     for (const ModStatus& m : data.mods) active += m.running;
-    view.title = "Mods";
-    view.summary = std::to_string(data.mods.size()) + " installed, " + std::to_string(active) + " active";
-    if (!data.tome.safe_mode.empty()) view.summary += "    " + colored(kYellow, "Safe mode");
+    view.title = tr("Mods");
+    view.summary = tr("{0} installed, {1} active", {std::to_string(data.mods.size()), std::to_string(active)});
+    if (!data.tome.safe_mode.empty()) view.summary += "    " + colored(kYellow, tr("Safe mode"));
     for (int row = 0; row < rows; ++row) {
         size_t index = static_cast<size_t>(state.list_first + row);
         if (index >= data.mods.size()) break;
@@ -228,24 +235,24 @@ void build_list(const State& state, const Data& data, int rows, View& view) {
         if (!m.version.empty()) r.name += "  " + colored(kGray, m.version);
         r.info = status_line(m);
         if (!m.icon.empty()) r.icon = m.folder;
-        r.small = "Details";
-        if (can_toggle(m)) r.button = m.user_enabled ? "Disable" : "Enable";
+        r.small = tr("Details");
+        if (can_toggle(m)) r.button = m.user_enabled ? tr("Disable") : tr("Enable");
         view.rows.push_back(std::move(r));
     }
     if (data.mods.empty()) {
-        view.rows.push_back(message_row("No mods installed", "Put mods in the \"tome\\mods\" folder next to war3.exe."));
+        view.rows.push_back(message_row(tr("No mods installed"), tr("Put mods in the \"tome\\mods\" folder next to war3.exe.")));
     }
     if (page_count(data.mods.size(), rows) > 1) {
-        view.footer[0] = "Previous";
-        view.footer[1] = "Next";
+        view.footer[0] = tr("Previous");
+        view.footer[1] = tr("Next");
     }
     view.footer[2] = "Tome";
-    view.footer[3] = "Done";
+    view.footer[3] = tr("Done");
 }
 
 // A settings page's rows and its Previous and Next; the caller adds the rest.
 void build_settings(const State& state, const SettingsSource& source, int rows, View& view) {
-    view.title = "Settings";
+    view.title = tr("Settings");
     const std::vector<settings::Setting>& all = source.schema->settings;
     for (int item = 0; item < per_page(state, rows); ++item) {
         size_t index = static_cast<size_t>(state.first + item);
@@ -254,6 +261,7 @@ void build_settings(const State& state, const SettingsSource& source, int rows, 
         const json::Value* found = source.values->find(s.key);
         const json::Value& value = found ? *found : s.fallback;
         std::string shown = settings::display(s, value);
+        if (s.type == settings::Type::Bool) shown = shown == "On" ? tr("On") : tr("Off");
         Row r;
         r.info = ellipsize(s.description, kSettingInfoMax);
         switch (s.type) {
@@ -267,7 +275,7 @@ void build_settings(const State& state, const SettingsSource& source, int rows, 
                 r.name = s.title;
                 r.editable = true;
                 r.edit = shown;
-                if (r.info.empty()) r.info = colored(kGray, "Enter saves it");
+                if (r.info.empty()) r.info = colored(kGray, tr("Enter saves it"));
             } else {
                 r.name = s.title + ": " + colored(kWhite, shown);
                 r.small = "-";
@@ -279,7 +287,7 @@ void build_settings(const State& state, const SettingsSource& source, int rows, 
                 r.name = s.title;
                 r.editable = true;
                 r.edit = value.is_string() ? value.as_string() : std::string();
-                if (r.info.empty()) r.info = colored(kGray, "Enter saves it");
+                if (r.info.empty()) r.info = colored(kGray, tr("Enter saves it"));
             } else {
                 r.name = s.title;
                 r.button = shown;
@@ -290,17 +298,19 @@ void build_settings(const State& state, const SettingsSource& source, int rows, 
         for (int spare = 1; spare < kSettingRows; ++spare) view.rows.push_back(Row());
     }
     if (page_count(all.size(), per_page(state, rows)) > 1) {
-        view.footer[0] = "Previous";
-        view.footer[1] = "Next";
+        view.footer[0] = tr("Previous");
+        view.footer[1] = tr("Next");
     }
 }
 
 void build_keybinds(const State& state, const Data& data, int rows, View& view) {
     size_t conflicts = 0;
     for (const keys::Binding& b : data.keybinds) conflicts += !b.conflict.empty();
-    view.title = "Keybinds";
-    view.summary = std::to_string(data.keybinds.size()) + (data.keybinds.size() == 1 ? " keybind" : " keybinds");
-    if (conflicts) view.summary += ", " + colored(kYellow, std::to_string(conflicts) + " with conflicts");
+    view.title = tr("Keybinds");
+    view.summary = i18n::tr_n("{0} keybind", "{0} keybinds", data.keybinds.size());
+    if (conflicts) {
+        view.summary += tr(", ") + colored(kYellow, i18n::tr_n("{0} with a conflict", "{0} with conflicts", conflicts));
+    }
     for (int row = 0; row < rows; ++row) {
         int index = state.first + row;
         if (index >= static_cast<int>(data.keybinds.size())) break;
@@ -312,44 +322,44 @@ void build_keybinds(const State& state, const Data& data, int rows, View& view) 
         r.button = keys::format(b.key);
         if (index == state.capture) {
             r.button = "...";
-            r.info = colored(kWhite, "Press a key. Esc cancels, Backspace clears.");
+            r.info = colored(kWhite, tr("Press a key. Esc cancels, Backspace clears."));
         }
-        if (!(b.key == b.fallback)) r.small = "Reset";
+        if (!(b.key == b.fallback)) r.small = tr("Reset");
         view.rows.push_back(std::move(r));
     }
     if (data.keybinds.empty()) {
-        view.rows.push_back(message_row("No keybinds", "Mods list theirs in tome.mod.json \"keybinds\"."));
+        view.rows.push_back(message_row(tr("No keybinds"), tr("Mods list theirs in tome.mod.json \"keybinds\".")));
     }
     if (page_count(data.keybinds.size(), rows) > 1) {
-        view.footer[0] = "Previous";
-        view.footer[1] = "Next";
+        view.footer[0] = tr("Previous");
+        view.footer[1] = tr("Next");
     }
-    view.footer[2] = "Defaults";
-    view.footer[3] = "Back";
+    view.footer[2] = tr("Defaults");
+    view.footer[3] = tr("Back");
 }
 
 void build_tome(const Data& data, View& view) {
     view.title = "Tome";
-    view.summary = "Version " + data.tome.version;
+    view.summary = tr("Version {0}", {data.tome.version});
     std::string body;
     body += colored(kGray, "Tome: ") + data.tome.version + "\n";
-    body += colored(kGray, "Game: ") + data.tome.game_build + "\n";
-    body += colored(kGray, "Mods folder: ") + data.tome.mods_dir + "\n";
-    if (!data.tome.updates.empty()) body += colored(kGray, "Updates: ") + data.tome.updates + "\n";
+    body += colored(kGray, tr("Game:") + " ") + data.tome.game_build + "\n";
+    body += colored(kGray, tr("Mods folder:") + " ") + data.tome.mods_dir + "\n";
+    if (!data.tome.updates.empty()) body += colored(kGray, tr("Updates:") + " ") + data.tome.updates + "\n";
     body += "\n";
     if (data.tome.safe_mode.empty()) {
-        body += colored(kGray, "Safe mode: ") + "off\n";
-        body += "Safe Mode stops every mod for the rest of this session; you can still turn them on one at a "
-                "time. Your choices in the mod list are kept.";
+        body += colored(kGray, tr("Safe mode:") + " ") + tr("off") + "\n";
+        body += tr("Safe Mode stops every mod for the rest of this session; you can still turn them on one at a "
+                   "time. Your choices in the mod list are kept.");
     } else {
-        body += colored(kGray, "Safe mode: ") + colored(kYellow, "on (" + data.tome.safe_mode + ")") + "\n";
-        body += "Mods only run if you turn them on during this session. Normal Mode starts the mods you had on.";
+        body += colored(kGray, tr("Safe mode:") + " ") + colored(kYellow, tr("on ({0})", {data.tome.safe_mode})) + "\n";
+        body += tr("Mods only run if you turn them on during this session. Normal Mode starts the mods you had on.");
     }
     view.body = body;
-    view.footer[0] = data.tome.safe_mode.empty() ? "Safe Mode" : "Normal Mode";
-    view.footer[1] = "Settings";
-    view.footer[2] = "Mods Folder";
-    view.footer[3] = "Back";
+    view.footer[0] = data.tome.safe_mode.empty() ? tr("Safe Mode") : tr("Normal Mode");
+    view.footer[1] = tr("Settings");
+    view.footer[2] = tr("Mods Folder");
+    view.footer[3] = tr("Back");
 }
 
 int& first_of(State& state) {
@@ -396,22 +406,22 @@ View build(const State& state, const Data& data, int rows) {
         view.title = ellipsize(display_name(*m), 40);
         view.summary = m->version;
         view.body = details_body(*m, data);
-        if (can_toggle(*m)) view.footer[0] = m->user_enabled ? "Disable" : "Enable";
-        if (!m->settings.settings.empty()) view.footer[1] = "Settings";
-        view.footer[3] = "Back";
+        if (can_toggle(*m)) view.footer[0] = m->user_enabled ? tr("Disable") : tr("Enable");
+        if (!m->settings.settings.empty()) view.footer[1] = tr("Settings");
+        view.footer[3] = tr("Back");
         break;
     case Page::Settings:
         if (!m) break;
         build_settings(state, settings_source(state, data), rows, view);
         view.summary = ellipsize(display_name(*m), 40);
-        view.footer[2] = "Defaults";
-        view.footer[3] = "Back";
+        view.footer[2] = tr("Defaults");
+        view.footer[3] = tr("Back");
         break;
     case Page::TomeSettings:
         build_settings(state, settings_source(state, data), rows, view);
         view.summary = "Tome";
-        view.footer[2] = "Keybinds";
-        view.footer[3] = "Back";
+        view.footer[2] = tr("Keybinds");
+        view.footer[3] = tr("Back");
         break;
     case Page::Tome: build_tome(data, view); break;
     case Page::Keybinds: build_keybinds(state, data, rows, view); break;
@@ -627,16 +637,16 @@ std::vector<std::string> newly_restart_pending(const std::vector<ModStatus>& bef
 
 popup::Spec restart_prompt(const std::vector<std::string>& names, bool in_game) {
     popup::Spec spec;
-    spec.title = "Restart Required";
+    spec.title = tr("Restart Required");
     std::string list;
     for (size_t i = 0; i < names.size(); ++i) {
-        if (i > 0) list += i + 1 == names.size() ? " and " : ", ";
+        if (i > 0) list += i + 1 == names.size() ? tr(" and ") : tr(", ");
         list += names[i];
     }
-    spec.text = list + (names.size() == 1 ? " applies its" : " apply their") +
-                " changes after Warcraft III restarts. Restart now?";
-    if (in_game) spec.text += "\n\nRestarting leaves the game in progress.";
-    spec.options = {"Restart Now", "Later"};
+    spec.text = i18n::tr_n("{1} applies its changes after Warcraft III restarts. Restart now?",
+                            "{1} apply their changes after Warcraft III restarts. Restart now?", names.size(), {list});
+    if (in_game) spec.text += "\n\n" + tr("Restarting leaves the game in progress.");
+    spec.options = {tr("Restart Now"), tr("Later")};
     spec.default_option = kRestartNow;
     spec.cancel_option = kRestartLater;
     return spec;

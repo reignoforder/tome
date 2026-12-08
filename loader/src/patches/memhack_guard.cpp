@@ -171,9 +171,14 @@ const char* const kLocalCtorSymbols[] = {"JassLocalVarDesc::ctor", nullptr};
 const char* const kSharedCtorSymbols[] = {"JassVarDesc::ctor", nullptr};
 // Each variant also reserves the constructor it hooks (and only that one).
 const char* const kReserve[] = {"Jass::compile", "JassScanner::nextToken", nullptr};
-const char* const k126a[] = {"1.26a", nullptr};
+// Before 1.24 a local gets a symbol of its own and never touches the
+// global's: no shadowing typecast to close (the e2e map's shadows declare
+// over an empty sym+0x18 there).
+const char* const kPre124[] = {"1.22a", "1.23a", nullptr};
 const Variant kVariants[] = {
-    {k126a, kSharedCtorSymbols, nullptr, &kSharedCtor, kSharedCtorSymbols},  // no local-only constructor
+    {kPre124, nullptr, "a local's symbol is its own there; a global's type can't be repointed", nullptr},
+    {kMsvc6Builds, nullptr, "a local's symbol is its own there; a global's type can't be repointed", nullptr},
+    {kMsvc2005Builds, kSharedCtorSymbols, nullptr, &kSharedCtor, kSharedCtorSymbols},  // no local-only constructor
     {nullptr, kLocalCtorSymbols, nullptr, &kLocalCtor, kLocalCtorSymbols},
 };
 

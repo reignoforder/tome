@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[book]
+title = "Tome"
+description = "A mod loader for Warcraft III 1.22a to 1.27b: playing with mods, making them, and how Tome works."
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "build/book"
+create-missing = false
+
+[output.html]
+default-theme = "coal"
+preferred-dark-theme = "coal"
+additional-css = ["book/tome.css"]
+additional-js = ["book/tome.js"]
+git-repository-url = "https://github.com/reignoforder/tome"
+edit-url-template = "https://github.com/reignoforder/tome/edit/main/{path}"
+no-section-label = true
+
+[output.html.search]
+limit-results = 30

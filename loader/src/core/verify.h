@@ -21,8 +21,10 @@ namespace tome::mappings {
 // RVAs), `size` bytes of it readable. Returns one message per mismatch,
 // each naming the symbol; empty means the build matches. `originals`, if
 // given, are bytes as they were before something patched them, by RVA: they
-// count instead of what the image has there now.
+// count instead of what the image has there now. `module`: check only
+// the symbols in that other module (Symbol::module), `image` being it.
 std::vector<std::string> verify_code(const Build& build, const uint8_t* image, size_t size,
-                                     const std::map<uint32_t, uint8_t>* originals = nullptr);
+                                     const std::map<uint32_t, uint8_t>* originals = nullptr,
+                                     const std::string& module = {});
 
 } // namespace tome::mappings

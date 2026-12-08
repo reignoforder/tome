@@ -1,8 +1,8 @@
 # Building and testing Tome
 
 This page is for people working on Tome itself. To install and use Tome,
-see the [README](../README.md); to write a mod, see the
-[SDK](../sdk/README.md).
+see [Installing Tome](players/installing.md); to write a mod, see
+[Making mods](modding/overview.md).
 
 ## Building
 
@@ -192,3 +192,43 @@ on screen (the script lists them, with the number each logs when done).
 `timed` takes a shot every few seconds, for a movie (no script step runs
 while one plays). The test folder links `Movies.off` as `Movies` when the
 install has its movies renamed to skip them.
+
+## The book
+
+The documentation you're reading is an [mdBook](https://rust-lang.github.io/mdBook/)
+made from `docs/`: `docs/SUMMARY.md` is its table of contents, `book.toml`
+its settings. Pages kept elsewhere for other readers (`CONTRIBUTING.md`,
+`SECURITY.md`, `DISCLAIMER.md`, the SDK's `tome-mod-json.md`) are pulled in
+with `{{#include}}`, not copied.
+
+```sh
+cargo install mdbook       # once (or a release binary)
+make book                  # build/book/index.html
+make book serve            # http://localhost:3000, rebuilt as you edit (also make book-serve)
+make book pdf              # build/book-pdf/tome-<version>.pdf (BOOK_PAPER=us-letter for US paper)
+```
+
+`tools/check-book.py` (in `make book`, and in `make test` as
+`tome_book_links`) fails on a page missing from `SUMMARY.md` and on a link
+that leads nowhere: a link out of `docs/` breaks on the website, so link to
+another page of the book, or to the repository's URL for a file outside it.
+
+The website's look is `book/tome.css` and `book/tome.js` (Warcraft III's
+colours: the Stone and Parchment themes).
+
+**The PDF** needs [Typst](https://github.com/typst/typst/releases) as well
+(a single binary). `tools/book-pdf.py` has mdBook write the pages as
+Markdown (includes put in), puts them in `SUMMARY.md`'s order with its parts
+and numbers, turns links between pages into links inside the PDF, and has
+Typst typeset them with `book/pdf/style.typ`: a cover, a contents page, a
+page per part, chapters on new pages, running headers, PDF bookmarks.
+Typst reads the Markdown with the `cmarker` package (pulldown-cmark, as
+mdBook does), downloaded once into Typst's package cache. Only Typst's own
+fonts are used (Libertinus Serif, DejaVu Sans Mono) and the date is the last
+commit's, so a commit always gives the same PDF. The script warns about a
+link whose `#anchor` has no heading in the PDF (it goes to the page
+instead).
+
+`.github/workflows/book.yml` publishes the book on GitHub Pages when run by
+hand or for a `v*` tag, with the PDF as `tome.pdf` (a **PDF** button in the
+site's top bar).

@@ -18,6 +18,10 @@
 //               termination on corruption for the game process
 //               (HeapEnableTerminationOnCorruption; bootstrap.cpp); from the
 //               next start, since it can't be turned off in a running process
+//   language    string, default "auto": the language of Tome's own interface
+//               (core/i18n.h): "auto" follows Windows' display language,
+//               "en" or a catalog's code picks one (with_language); applies
+//               at once
 //   patch.<name>  bool, default on: one per built-in patch (patches.h) without
 //               a setting above of its own name (widescreen has one), after
 //               the settings above (with_patches). Off, the patch isn't
@@ -37,6 +41,8 @@ constexpr const char* kWidescreen = "widescreen";
 constexpr const char* kUpdateCheck = "update_check";
 constexpr const char* kUpdateInstall = "update_install";
 constexpr const char* kHardenHeap = "harden_heap";
+constexpr const char* kLanguage = "language";
+constexpr const char* kLanguageAuto = "auto";
 constexpr const char* kPatchPrefix = "patch.";
 // The command-line option that turns patches off for one start.
 constexpr const wchar_t* kNoPatchOption = L"-tomenopatch";
@@ -57,6 +63,18 @@ struct PatchInfo {
     std::string_view summary;  // patches::Patch::summary: lowercase, no full stop
     std::string now;           // its state this start ("In force."), first in the description; "" for none
 };
+
+// `base` with the Language setting first: "auto", then `languages` (codes
+// with their titles, English among them), default "auto". `automatic`
+// names what "auto" picks now, for its title ("" for none). Built in the
+// current language.
+settings::Schema with_language(const settings::Schema& base, const std::vector<settings::Choice>& languages,
+                               const std::string& automatic);
+
+// `schema` in the current language (i18n::tr): titles, descriptions and
+// choices of Tome's own settings. The language's and the patches' are
+// built translated (with_language, with_patches).
+settings::Schema translated(const settings::Schema& schema);
 
 // "patch.<name>": the setting of patch `name`.
 std::string patch_key(std::string_view name);

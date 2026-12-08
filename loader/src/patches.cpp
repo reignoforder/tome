@@ -44,6 +44,12 @@ const Patch* const kAll[] = {
     &kCommandCardGuard,
 };
 
+const char* const kMsvc2005Builds[] = {"1.22a", "1.23a", "1.24a", "1.24b", "1.24c", "1.24d",
+                                        "1.24e", "1.25b", "1.26a", nullptr};
+const char* const kMsvc6Builds[] = {"1.11",  "1.12",  "1.13",  "1.13b", "1.14",  "1.14b", "1.15",
+                                    "1.16a", "1.17a", "1.18a", "1.19a", "1.19b", "1.20a", "1.20b",
+                                    "1.20c", "1.20d", "1.20e", "1.21a", "1.21b", nullptr};
+
 namespace {
 
 bool build_listed(const char* const* builds, const std::string& name) {
@@ -129,12 +135,17 @@ bool install(uintptr_t base, const BuildMappings& build, std::string& report, Of
         if (std::string why = off ? off(p->name) : std::string(); !why.empty()) {
             note(std::string(p->name) + " off (" + why + ")");
             out = {State::Off, std::move(why)};
+            // Still not for this build if it isn't: the handshake counts it
+            // as in force there, as for a player who left it on.
+            const Variant* variant = variant_for(*p, name);
+            out.not_for_build = !variant || variant->skip;
             ++turned_off;
             continue;
         }
         const Variant* variant = variant_for(*p, name);
         if (!variant || variant->skip) {
             skip("not for " + name + (variant ? std::string(": ") + variant->skip : ""));
+            out.not_for_build = true;
             continue;
         }
         const char* missing = first_missing(p->symbols, *build.data);

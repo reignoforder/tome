@@ -133,7 +133,7 @@ struct CopySite {
 // 1.27b: mov ecx,0x127; rep movsd.
 const uint8_t kCopy127b[] = {0xb9, 0x27, 0x01, 0x00, 0x00, 0xf3, 0xa5};
 const CopySite kSite127b = {kCopy127b, sizeof(kCopy127b), nullptr, 0};
-// 1.26a: mov ecx,0x127; mov edi,eax; rep movsd. The destination comes from
+// 1.26a (and 1.21b and before): mov ecx,0x127; mov edi,eax; rep movsd. The destination comes from
 // eax, so `mov edi,eax` stays: moved to the front, it still sets edi.
 const uint8_t kCopy126a[] = {0xb9, 0x27, 0x01, 0x00, 0x00, 0x8b, 0xf8, 0xf3, 0xa5};
 const uint8_t kKeep126a[] = {0x8b, 0xf8};
@@ -184,9 +184,9 @@ bool install_blp_guard(uintptr_t base, const BuildMappings& build, const Variant
 
 const char* const kSymbols[] = {"CBLPFile::Open", "CBLPFile.buffer", "CBLPFile.size", nullptr};
 const char* const kReserve[] = {"CBLPFile::Open", nullptr};
-const char* const k126a[] = {"1.26a", nullptr};
 const Variant kVariants[] = {
-    {k126a, nullptr, nullptr, &kSite126a},
+    {kMsvc2005Builds, nullptr, nullptr, &kSite126a},
+    {kMsvc6Builds, nullptr, nullptr, &kSite126a},  // compiled the same way there
     {nullptr, nullptr, nullptr, &kSite127b},
 };
 

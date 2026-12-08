@@ -67,6 +67,8 @@
       "kind": "offset", "value": "0xc",
       "doc": "int: the longest token the scanner's buffers hold (+0x98, the input and token text, and +0x8, the state of each character, each capacity + 1 bytes, from the constructor 0x9246A0, last argument). Jass::compile makes the scanner with 0x834 (2100)."
     },
+    "JassScanner.text_buffer": { "kind": "offset", "value": "0x98", "doc": "The input and token text buffer (capacity + 1 bytes), allocated by JassScanner::ctor; 0x94 before 1.24 (no field at +0x88 then)." },
+    "JassScanner.state_buffer": { "kind": "offset", "value": "0x8", "doc": "The state of each character (capacity + 1 bytes), allocated by JassScanner::ctor." },
     "JassScanner::ctor": {
       "kind": "function", "rva": "0x009246a0", "conv": "thiscall",
       "sig": "void*(void* this, void* files, void* a1, void* a2, void* a3, int capacity)",
@@ -210,6 +212,32 @@
       "sig": "const char*(const char* key, const char* section)",
       "bytes": "53 56 57 8b f9 33 f6 8b 0d ?? ?? ?? ?? 8b da 85",
       "doc": "Looks up a skin key (war3skins.txt, UI\\war3skins.txt in the archives): the map's CustomSkin section first, then `section` (null: the current one), then Default. Returns the value (the game's own string) or null; the tables are empty (null) before they load. The glue manager's sprite layers (0x2E0930) look up \"GlueSpriteLayerTopLeft_V%d\" with Game.expansion and pass the value to SetModel."
+    },
+    "FrameDef::SkinString": {
+      "kind": "function", "rva": "0x002d4c60", "conv": "fastcall",
+      "sig": "void(void* unused, const char* key, char* out, uint32_t size)",
+      "bytes": "55 8b ec 56 8b 75 08 8b ca 85 f6 74 2b 85 c9 74",
+      "doc": "The frame definitions' skin lookup (set at 0x2C5519 through 0x0E4940 into 0xD47740): copies Skin::GetString(key, null) into `out` (`size` bytes), or empties it if the key has no value. A frame takes its FrameFont through it when it's made from its definition (0x0E9700 and its siblings: \"MasterFont\" -> Fonts\\FRIZQT__.TTF on the English game); a literal file name isn't a key and gives no font. ret 8."
+    },
+    "FrameDef::SkinString.call.skin_get_string": { "kind": "call", "rva": "0x002d4c78", "target": "Skin::GetString", "doc": "FrameDef::SkinString's call to Skin::GetString (key in ecx, edx 0). Tome's ui_font points it at a check that gives Tome's own frames, while they're made, a font that has the current language's letters." },
+    "CTextFrame::SetFont": {
+      "kind": "function", "rva": "0x000f0bc0", "conv": "thiscall",
+      "sig": "void(CTextFrame* this, const char* font, float height, int flags)",
+      "bytes": "55 8b ec 56 8b f1 8b 4e 30 85 c9 74 05 e8 9e b7",
+      "doc": "Releases the frame's font (CFrame.font), gets the font file at `height` with `flags` (FDF FontFlags bits; through 0x0ED820 and GetFont 0x19D580) and lays the text out again (vtable +0x7C). A definition's FrameFont reaches it at 0x0E978B; CTextFrame's SetScale (0x0FDD90) calls it with the font's own name, flags (Font::GetFlags) and height (CFrame::GetFontHeight) rescaled. ret 0xC."
+    },
+    "CFrame::GetFontHeight": {
+      "kind": "function", "rva": "0x000ed730", "conv": "thiscall",
+      "sig": "float(CFrame* this)",
+      "bytes": "55 8b ec 51 f3 0f 10 49 34 0f 57 c0 0f 2f c8 f3",
+      "doc": "The frame's font height as made (scale included): +0x34 if set, else its font's (0x19D850), else its parent's (+0x20), else the default. Returned on the x87 stack. ret."
+    },
+    "CFrame.font": { "kind": "offset", "value": "0x30", "doc": "The frame's own font (from GetFont), or null: CTextFrame::SetFont sets it; 0x0ED710 falls back to the parents' (+0x20)." },
+    "Font::GetFlags": {
+      "kind": "function", "rva": "0x0019d720", "conv": "thiscall",
+      "sig": "int(void* font)",
+      "bytes": "8b 49 20 e8 68 54 f8 ff 33 c9 ba 01 00 00 00 a8",
+      "doc": "A font's FDF flags (bits 1 and 2), as CTextFrame::SetFont takes them. ret."
     },
     "SetAnimation": {
       "kind": "function", "rva": "0x001a42b0", "conv": "fastcall",
@@ -1379,8 +1407,9 @@
     "CGxDevice.adapter": { "kind": "offset", "value": "0x94", "doc": "int: the display adapter the device uses (Video adapter, Direct3D). The fullscreen display mode is mode number +0x98 of its list for the format, picked at start-up." },
     "CGxDeviceD3d.d3d_device": {
       "kind": "offset", "value": "0x584",
-      "doc": "IDirect3DDevice9*: the device (0 before CreateDevice and after teardown)."
+      "doc": "IDirect3DDevice9* (1.27a and 1.27b; IDirect3DDevice8* before): the device (0 before CreateDevice and after teardown)."
     },
+    "IDirect3DDevice.vtable.LightEnable": { "kind": "offset", "value": "0xd4", "doc": "IDirect3DDevice9::LightEnable(device, index, enable), stdcall: vtable slot 53. d3d-reset-lights calls it." },
     "CGxDeviceD3d::ReleaseForReset": {
       "kind": "function", "rva": "0x0013fdc0", "conv": "thiscall", "sig": "void(CGxDeviceD3d* this, int release_textures)",
       "bytes": "55 8b ec 81 ec 84 00 00 00 8b 55 fc 53 8b d9 b9",

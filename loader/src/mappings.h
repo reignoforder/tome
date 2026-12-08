@@ -8,6 +8,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,23 @@ const BlizzardAxMappings* find_blizzard_ax_by_header(HMODULE ax);
 // call sites (mappings::verify_code). Memory only, so it can run inside
 // DllMain; it must run before Tome patches anything. Each error names a symbol.
 bool verify_loaded_build(HMODULE game, const BuildMappings& build, std::vector<std::string>& errors);
+
+// Where a symbol's RVA counts from: game.dll's base, or that of the module
+// it names (Symbol::module); 0 if that module isn't loaded. Inline: the
+// hook engine's tests compile without the mapping database.
+inline uintptr_t symbol_base(const mappings::Symbol& sym, uintptr_t game_base) {
+    if (sym.module.empty()) return game_base;
+    return reinterpret_cast<uintptr_t>(GetModuleHandleA(sym.module.c_str()));
+}
+
+// The modules other than the file's that a build's symbols are in.
+inline std::vector<std::string> other_modules(const mappings::Build& build) {
+    std::vector<std::string> out;
+    for (const mappings::Symbol& sym : build.symbols) {
+        if (!sym.module.empty() && std::find(out.begin(), out.end(), sym.module) == out.end()) out.push_back(sym.module);
+    }
+    return out;
+}
 
 // The same for another loaded module and its mapping.
 bool verify_loaded_module(HMODULE module, const mappings::Build& build, std::vector<std::string>& errors);

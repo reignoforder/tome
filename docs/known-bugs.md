@@ -417,7 +417,9 @@ with `Buttonpos` values in `CustomKeys.txt` of (-1, 0), (-5, -5), (9, 0),
   `0x2F4710`), and the card places a button by indexing its grid with it
   unchecked (on 1.27b `0x3AA430`: the row array at `[card+0x154]`, 16 bytes
   a row, the cells at `+8`, 4 bytes each), so a bad position reads outside
-  the grid: the crash Blizzard fixed in 1.27a.
+  the grid: the crash Blizzard fixed in 1.27b. 1.27a's setters and
+  `PlaceButton` (`0x38CCB0`) are still unchecked, as on 1.26a and the
+  builds before it.
 
 **Fixed in Tome (command-card-guard).** `CCommandCard::PlaceButton`
 (`0x3AA430`; 1.26a `0x36D3E0`) skips a button whose position is outside the
@@ -488,7 +490,13 @@ loading screen and the score screen, each one piece of art with frames
 placed on it, are laid out at 4:3 in the middle of the window, with the same
 art stretched, blurred and darkened filling the sides: stretched itself,
 the art left the frames off their places (the loading screen's minimap
-preview off its border). Checked at 1280 x 720 on the main menu, Single
+preview off its border). The Campaign screen's fade to black
+(`SlidingDoors`, `Campaign-Fade.mdx`, on the way in and out) is stretched
+across the window: in proportion it covered only the middle 4:3, the old
+menu showing at the sides. In a game, the cinematic panel's borders
+(`CinematicBottomBorder`, `CinematicTopBorder`: `Width 0.8` in
+`CinematicPanel.fdf`) take the UI's width; the bottom one, held by its
+right corner, left the window's bottom left open beside the portrait. Checked at 1280 x 720 on the main menu, Single
 Player, Campaign, Options (and its Video page), Custom Game, LAN, LAN game
 creation and the lobby, the loading screen, the score screen and in a game.
 **A second pass over everything a wide window shows (Nov 2026).** Checked at
@@ -598,8 +606,13 @@ Both are fixed by built-in patches:
   right before Reset, disables lights 0–7, which frees their slots;
   RestoreState enables them again. Not installed on Windows, where Reset
   clears the lights anyway.
-  Checked on the main menu: no warning and the same colours after four
-  Alt+Tabs. Not reported to Wine yet as far as we know.
+  Checked on the main menu (1.27b): no warning and the same colours after four
+  Alt+Tabs. Not reported to Wine yet as far as we know. 1.26a and older use
+  Direct3D 8, which wined3d serves with the same stateblock code; there the
+  patch calls IDirect3DDevice8's LightEnable (vtable slot 46, not
+  Direct3D 9's 53, which is `EndStateBlock` on a Direct3D 8 device). The
+  game-side reset is the same on those builds (ReleaseForReset(0), then
+  Reset); the darker scene hasn't been checked in game there.
 - **Movies: a black screen forever.** Before a movie (the intro, the
   campaign cinematics) and after it, a windowed game puts the desktop's
   registry display mode back with `ChangeDisplaySettingsA(NULL, 0)` and

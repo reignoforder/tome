@@ -115,6 +115,27 @@ TEST(verify_names_each_mismatch) {
     CHECK(contains(errors, "\"Fn.call.here\" at 0x00000040: outside the loaded image"));
 }
 
+// A symbol in War3.exe is checked against War3.exe's image only.
+TEST(verify_checks_each_module_apart) {
+    mappings::Build b;
+    CHECK(parse_build_text(R"j({"schema": 2, "name": "t", "file_version": "1", "pe_timestamp": 1,
+        "size_of_image": "0x100",
+        "sha256": "d51e5680243fc90e19c9d6074f7fac433c466d3cf5f46e2364291725574d8236",
+        "symbols": {
+            "Fn": {"kind": "function", "rva": "0x10", "conv": "cdecl", "sig": "void(void)", "bytes": "55 8b ec a1 ??"},
+            "ExeFn": {"kind": "function", "rva": "0x20", "conv": "cdecl", "sig": "void(void)", "bytes": "8b 42 18 a3 ??",
+                      "module": "war3.exe"}
+        }})j", b));
+    std::vector<uint8_t> image = small_image();  // Fn at 0x10; 0x20 isn't ExeFn's code
+    CHECK(mappings::verify_code(b, image.data(), image.size()).empty());
+    auto errors = mappings::verify_code(b, image.data(), image.size(), nullptr, "war3.exe");
+    CHECK_EQ(errors.size(), size_t(1));
+    CHECK(contains(errors, "\"ExeFn\" at 0x00000020: byte 0 is"));
+    const uint8_t exe_fn[] = {0x8b, 0x42, 0x18, 0xa3};
+    std::memcpy(&image[0x20], exe_fn, sizeof(exe_fn));
+    CHECK(mappings::verify_code(b, image.data(), image.size(), nullptr, "war3.exe").empty());
+}
+
 // Bytes something patched since count as they were before (the mod
 // manager checks mods' files against the game's code, not Tome's patches).
 TEST(verify_reads_through_original_bytes) {
@@ -219,6 +240,19 @@ TEST(verify_embedded_mappings_against_local_game) {
         matched = true;
         for (const std::string& e : mappings::verify_code(b, image.bytes.data(), image.bytes.size())) {
             test::fail(__FILE__, __LINE__, b.name + ": " + e);
+        }
+        // Symbols in War3.exe (before 1.22a), against its file.
+        bool exe_symbols = false;
+        for (const mappings::Symbol& sym : b.symbols) exe_symbols = exe_symbols || sym.module == "war3.exe";
+        if (!exe_symbols) continue;
+        std::vector<uint8_t> exe_file;
+        pe::Image exe;
+        if (!read_file((test::game_dir() + "/war3.exe").c_str(), exe_file) || !pe::map_image(exe_file, exe, error)) {
+            test::fail(__FILE__, __LINE__, b.name + " maps symbols in war3.exe, which doesn't load: " + error);
+            continue;
+        }
+        for (const std::string& e : mappings::verify_code(b, exe.bytes.data(), exe.bytes.size(), nullptr, "war3.exe")) {
+            test::fail(__FILE__, __LINE__, b.name + " (war3.exe): " + e);
         }
     }
     if (!matched) std::printf("  skipped: the local game.dll isn't a mapped build\n");

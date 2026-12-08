@@ -96,7 +96,21 @@ const BuildMappings* find_build_by_name(const char* name) {
 }
 
 bool verify_loaded_build(HMODULE game, const BuildMappings& build, std::vector<std::string>& errors) {
-    return verify_loaded_module(game, *build.data, errors);
+    bool ok = verify_loaded_module(game, *build.data, errors);
+    for (const std::string& name : other_modules(*build.data)) {
+        HMODULE module = GetModuleHandleA(name.c_str());
+        const IMAGE_NT_HEADERS32* nt = module ? pe::nt_headers(module) : nullptr;
+        if (!nt) {
+            errors.push_back(name + " isn't loaded (" + build.data->name + " maps symbols in it)");
+            ok = false;
+            continue;
+        }
+        std::vector<std::string> found = mappings::verify_code(*build.data, reinterpret_cast<const uint8_t*>(module),
+                                                               nt->OptionalHeader.SizeOfImage, nullptr, name);
+        errors.insert(errors.end(), found.begin(), found.end());
+        ok = ok && found.empty();
+    }
+    return ok;
 }
 
 bool verify_loaded_module(HMODULE module, const mappings::Build& build, std::vector<std::string>& errors) {

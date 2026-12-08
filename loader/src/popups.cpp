@@ -7,6 +7,7 @@
 #include "main_thread.h"
 #include "mod_handle.h"
 #include "restart.h"
+#include "ui_font.h"
 #include "unwind.h"
 
 #include <windows.h>
@@ -115,6 +116,7 @@ void clicked(uint32_t id, int slot) {
 // Makes the popup frame and the button slots on this screen, as far as they're missing.
 bool make_set(const popup::Layout& l) {
     const Style style = g_shown.style;
+    ui_font::Scope tome_frames;  // the font for Tome's language
     void* root = frame(style, "Popup", g_shown.context);
     if (!root) {
         root = frames::create(popup::frame_name(style, "Popup").c_str(), g_shown.parent, 0, g_shown.context);

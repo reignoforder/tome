@@ -59,16 +59,18 @@
       "doc": "1.26a: cmp dword [esi+0x1C], 0 / jne 0x460166 (83 7e 1c 00 0f 85 87 01 00 00), as on 1.27b; 0x460166 returns -2 (the parser's check at 0x464586)."
     },
     "JassScanner.capacity": { "kind": "offset", "value": "0xc", "doc": "1.26a: as on 1.27b (0x834 pushed at 0x4588B9, in 0x458870, which Jass::compile calls)." },
+    "JassScanner.text_buffer": { "kind": "offset", "value": "0x98", "doc": "The token text buffer (capacity + 1 bytes), allocated by JassScanner::ctor; 0x94 before 1.24 (no field at +0x88 then)." },
+    "JassScanner.state_buffer": { "kind": "offset", "value": "0x8", "doc": "The per-character state buffer (capacity + 1 bytes), allocated by JassScanner::ctor." },
     "JassScanner::ctor": {
       "kind": "function", "rva": "0x00460570", "conv": "thiscall",
       "sig": "void*(void* this, void* files, void* a1, void* a2, void* a3, int capacity)",
-      "bytes": "8b 44 24 10 8b 54 24 0c 53 56 57 8b f1 8b 4c 24 14 33 db 53",
+      "bytes": "8b 44 24 10 8b 54 24 0c 53 56 57 8b f1 8b 4c 24",
       "doc": "1.26a: as on 1.27b; called with 0x834 from 0x458870 (0x4588CC), which Jass::compile calls. ret 0x14."
     },
     "JassParser::parse": {
       "kind": "function", "rva": "0x00464460", "conv": "thiscall",
       "sig": "int(void* this, void* context)",
-      "bytes": "6a ff 68 ?? ?? ?? ?? 64 a1 00 00 00 00 50 51 53 55 56 57 a1",
+      "bytes": "6a ff 68 ?? ?? ?? ?? 64 a1 00 00 00 00 50 51 53 55 56 57 a1 ?? ?? ?? ?? 33 c4 50 8d 44 24 18 64 a3 00 00 00 00 8b f1 8b 44 24 28",
       "doc": "1.26a: as on 1.27b; its caller 0x458510 (constructor 0x460790) destroys JassParser.root after a failed parse too. ret 4."
     },
     "JassParser.root": { "kind": "offset", "value": "0x34", "doc": "1.26a: as on 1.27b." },
@@ -136,14 +138,15 @@
     "CFrame.layout": { "kind": "offset", "value": "0xb4" },
     "CFrame.vtable.Hide": { "kind": "offset", "value": "0xd0" },
     "CFrame.vtable.Show": { "kind": "offset", "value": "0xd4" },
+    "CFrame.vtable.Destroy": { "kind": "offset", "value": "0xd8" },
     "CLayoutFrame.points": { "kind": "offset", "value": "0x8" },
-    "CSpriteFrame::Render": { "kind": "function", "rva": "0x0060ea80", "conv": "thiscall", "sig": "void(CSpriteFrame* this)", "bytes": "56 8d b1 80 01 00 00 8b ce e8" },
-    "CModelFrame::Render": { "kind": "function", "rva": "0x00621700", "conv": "thiscall", "sig": "void(CModelFrame* this)", "bytes": "56 8b b1 6c 01 00 00 85 f6 57" },
+    "CSpriteFrame::Render": { "kind": "function", "rva": "0x0060ea80", "conv": "thiscall", "sig": "void(CSpriteFrame* this)", "bytes": "56 8d b1 80 01 00 00 8b ce e8 32 0b 00 00 8b ce" },
+    "CModelFrame::Render": { "kind": "function", "rva": "0x00621700", "conv": "thiscall", "sig": "void(CModelFrame* this)", "bytes": "56 8b b1 6c 01 00 00 85 f6 57 8b b9 70 01 00 00" },
     "CSpriteFrame.vtable.Render": { "kind": "offset", "value": "0x30" },
     "CFrame.alpha": { "kind": "offset", "value": "0xac" },
     "CFrame.vtable.ApplyAlpha": { "kind": "offset", "value": "0xa4" },
     "CLayoutFrame.vtable.GetRect": { "kind": "offset", "value": "0x10" },
-    "GxXformSetViewport": { "kind": "function", "rva": "0x005265e0", "conv": "stdcall", "sig": "void(float x0, float x1, float y0, float y1, float z0, float z1)", "bytes": "d9 44 24 18 8b 0d ?? ?? ?? ?? 8b 01" },
+    "GxXformSetViewport": { "kind": "function", "rva": "0x005265e0", "conv": "stdcall", "sig": "void(float x0, float x1, float y0, float y1, float z0, float z1)", "bytes": "d9 44 24 18 8b 0d ?? ?? ?? ?? 8b 01 8b 50 48 83" },
     "GxDevice.instance": { "kind": "data", "rva": "0x00acbd40" },
     "CGxDevice.viewport": { "kind": "offset", "value": "0xe4" },
     "CHighlightFrame.vtable": { "kind": "data", "rva": "0x0096f974" },
@@ -219,6 +222,28 @@
       "kind": "function", "rva": "0x0031f530", "conv": "fastcall",
       "sig": "const char*(const char* key, const char* section)",
       "bytes": "53 56 57 8b f9 8b 0d ?? ?? ?? ?? 33 f6 85 c9 8b"
+    },
+    "FrameDef::SkinString": {
+      "kind": "function", "rva": "0x0057b510", "conv": "fastcall",
+      "sig": "void(void* unused, const char* key, char* out, uint32_t size)",
+      "bytes": "56 8b 74 24 08 85 f6 8b ca 74 2c 85 c9 74 25 80"
+    },
+    "FrameDef::SkinString.call.skin_get_string": { "kind": "call", "rva": "0x0057b526", "target": "Skin::GetString" },
+    "CTextFrame::SetFont": {
+      "kind": "function", "rva": "0x005fb960", "conv": "thiscall",
+      "sig": "void(CTextFrame* this, const char* font, float height, int flags)",
+      "bytes": "56 8b f1 8b 4e 30 85 c9 74 05 e8 31 87 ec ff d9"
+    },
+    "CFrame::GetFontHeight": {
+      "kind": "function", "rva": "0x005fb9c0", "conv": "thiscall",
+      "sig": "float(CFrame* this)",
+      "bytes": "51 d9 ee d8 59 34 df e0 f6 c4 05 7a 05 d9 41 34"
+    },
+    "CFrame.font": { "kind": "offset", "value": "0x30" },
+    "Font::GetFlags": {
+      "kind": "function", "rva": "0x004cc400", "conv": "thiscall",
+      "sig": "int(void* font)",
+      "bytes": "8b 49 20 e8 38 c8 2e 00 8b c8 33 c0 f6 c1 01 74"
     },
     "SetAnimation": {
       "kind": "function", "rva": "0x004d7e50", "conv": "fastcall",
@@ -297,6 +322,12 @@
     "CBattleNetGateways.entries": { "kind": "offset", "value": "0x10" },
     "CBattleNetGateways.extra_count": { "kind": "offset", "value": "0x1c" },
     "CBattleNetGateways.extra_entries": { "kind": "offset", "value": "0x20" },
+    "CBattleNetGateways::LoadRegistry": {
+      "kind": "function", "rva": "0x0059ee10", "conv": "thiscall",
+      "sig": "bool(CBattleNetGateways* this, const char* key, const char* value)",
+      "bytes": "6a ff 68 ?? ?? ?? ?? 64 a1 00 00 00 00 50 81 ec 44 02 00 00 a1 ?? ?? ?? ?? 33 c4 89 84 24 40 02 00 00 53 55 56 57 a1 ?? ?? ?? ?? 33 c4 50 8d 84 24 58 02 00 00 64 a3 00 00 00 00 8b ac",
+      "doc": "1.26a: called by CMainMenu's constructor (0x5A0941) right after it stores CMainMenu.gateways, with (\"Warcraft III\", \"Battle.net Gateways\"); its false path sets 0 or 1 in all of eax. ret 8."
+    },
     "Gateway.size": { "kind": "constant", "value": "0x204" },
     "Gateway.zone": { "kind": "offset", "value": "0x0" },
     "Gateway.host": { "kind": "offset", "value": "0x4" },
@@ -810,6 +841,12 @@
     "CControlState.enabled": { "kind": "constant", "value": "0x1" },
     "CControlState.checked": { "kind": "constant", "value": "0x20" },
     "CSlider.value": { "kind": "offset", "value": "0x1f4" },
+    "CSlider::SetValue": {
+      "kind": "function", "rva": "0x0061ee70", "conv": "thiscall",
+      "sig": "void(CSlider* this, float value, int notify)",
+      "bytes": "d9 44 24 04 56 8b f1 d9 86 f0 01 00 00 d8 d9 df",
+      "doc": "1.26a: x87 code, the same clamp to +0x1EC/+0x1F0, store to CSlider.value, vtable +0x108 and notify call as 1.27b's."
+    },
     "CPopupMenu::SetItem": {
       "kind": "function", "rva": "0x006130f0", "conv": "thiscall",
       "sig": "void(CPopupMenu* this, int item)",
@@ -949,7 +986,7 @@
     "CCommandCard::PlaceButton": {
       "kind": "function", "rva": "0x0036d3e0", "conv": "thiscall",
       "sig": "void(void* this, void* data)",
-      "bytes": "51 8b 54 24 08 53 8b 9a 9c 05 00 00 55 8b aa a0 05 00 00",
+      "bytes": "51 8b 54 24 08 53 8b 9a 9c 05 00 00 55 8b aa a0",
       "doc": "1.26a: as on 1.27b (one caller, 0x372E59; fills the cell with 0x36D2A0). ret 4. A position outside the grid reads past it: the crash 1.27a fixed in the setters."
     },
     "CGameUI.esc_menu": { "kind": "offset", "value": "0x228" },
@@ -1228,6 +1265,12 @@
       "sig": "void(CGxDeviceD3d* this, float exponent, int force)",
       "bytes": "81 ec 10 06 00 00 a1 ?? ?? ?? ?? 33 c4 89 84 24 0c 06 00 00 57 8b f9 d9"
     },
+    "CGxDeviceD3d::WndProc": {
+      "kind": "function", "rva": "0x0052c9c0", "conv": "stdcall",
+      "sig": "intptr_t(void* hwnd, uint32_t msg, uintptr_t wparam, intptr_t lparam)",
+      "bytes": "53 55 56 57 8b 7c 24 14 6a eb 57 ff 15 ?? ?? ??",
+      "doc": "1.26a: the focus state is .data 0xA88EC0, SetGamma is called through the device vtable (+0x1C), then CallWindowProcA on the procedure it replaced (.data 0xACC6E0). ret 0x10."
+    },
     "GxDevice.current": { "kind": "data", "rva": "0x00aae34c" },
     "CGxDevice.gamma": { "kind": "offset", "value": "0xd8" },
     "CGxDevice.display_mode": { "kind": "offset", "value": "0x98" },
@@ -1236,6 +1279,7 @@
     "CGxDeviceD3d.d3d": { "kind": "offset", "value": "0x580" },
     "CGxDevice.adapter": { "kind": "offset", "value": "0x94" },
     "CGxDeviceD3d.d3d_device": { "kind": "offset", "value": "0x584" },
+    "IDirect3DDevice.vtable.LightEnable": { "kind": "offset", "value": "0xb8", "doc": "1.26a and earlier use Direct3D 8 (d3d8.dll, Direct3DCreate8; CanDraw calls Reset at +0x38, slot 14): IDirect3DDevice8::LightEnable is slot 46." },
     "CGxDeviceD3d::ReleaseForReset": {
       "kind": "function", "rva": "0x0052cba0", "conv": "thiscall",
       "sig": "void(CGxDeviceD3d* this, int release_textures)",
@@ -1263,6 +1307,7 @@
       "sig": "void(CSpriteFrame* this)",
       "bytes": "8b 81 40 01 00 00 85 c0 75 05 e9 11 fc ff ff 8d"
     },
+    "CSpriteFrame.view": { "kind": "offset", "value": "0x12c", "doc": "1.26a: CSpriteFrame::SetupCamera passes lea edx,[ecx+0x12C] as 1.27b's does." },
     "CGxDeviceOpenGl::CanDraw": {
       "kind": "function", "rva": "0x00533010", "conv": "thiscall",
       "sig": "bool(CGxDeviceOpenGl* this)",

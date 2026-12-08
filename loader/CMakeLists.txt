@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 include(${CMAKE_SOURCE_DIR}/cmake/embed_mappings.cmake)
 tome_embed_mappings("${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_mappings.cpp" "${CMAKE_SOURCE_DIR}/mappings")
+include(${CMAKE_SOURCE_DIR}/cmake/embed_languages.cmake)
+tome_embed_languages("${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_languages.cpp" "${CMAKE_SOURCE_DIR}/lang")
 
 # The release keys (release-keys.txt) as one string in tome.mix; the update
 # check parses it (core/update_check.h, parse_keys).
@@ -135,8 +137,10 @@ add_library(tome_core STATIC
     src/core/netmsg.cpp
     src/core/lobbymsg.cpp
     src/core/edition.cpp
+    src/core/font_coverage.cpp
     src/core/hash_cache.cpp
     src/core/hooks.cpp
+    src/core/i18n.cpp
     src/core/intermod.cpp
     src/core/jass.cpp
     src/core/json.cpp
@@ -176,6 +180,7 @@ add_library(tome_core STATIC
     src/core/x86.cpp
     src/core/zip.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_mappings.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_languages.cpp
 )
 target_include_directories(tome_core PUBLIC src)
 target_link_libraries(tome_core PUBLIC tome_sdk)  # core/hooks uses the hook types from tome.h
@@ -202,12 +207,14 @@ add_library(tome_runtime OBJECT
     src/hooks.cpp
     src/intermod.cpp
     src/keybinds.cpp
+    src/language.cpp
     src/log.cpp
     src/main_thread.cpp
     src/mappings.cpp
     src/mod_manager.cpp
     src/mod_mappings.cpp
     src/mod_menu.cpp
+    src/ui_font.cpp
     src/mods_ready.cpp
     src/net_messages.cpp
     src/lobby_messages.cpp

@@ -74,7 +74,7 @@ export TOME_GAME_DIR = $(CURDIR)/input/$(GAME_VERSION)
 CMAKE_FLAGS = -G "$(GENERATOR)" -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-i686-mingw.cmake \
               -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DTOME_BUILD_DEV_TOOLS=$(DEV_TOOLS) -DTOME_DEV=$(DEV) $(CMAKE_EXTRA)
 
-.PHONY: all configure build-folder build test e2e e2e-multiplayer coverage game game-stop fuzz sdk dist bindings deploy clean \
+.PHONY: all configure build-folder build test e2e e2e-multiplayer coverage game game-stop fuzz sdk dist bindings deploy clean book book-serve \
         container container-shell container-test container-sdk container-dist container-fuzz container-e2e help
 
 all: build
@@ -99,6 +99,10 @@ help:
 	@echo "make sdk            the SDK zip for mod makers ($(BUILD)/tome-sdk-<version>.zip)"
 	@echo "make dist           the player download, a release build ($(RELEASE_BUILD)/tome-<version>.zip and .sha256)"
 	@echo "make bindings       regenerate the Rust bindings after changing tome.h"
+	@echo "make book           the documentation as a website (mdBook: docs/, book.toml) into build/book/;"
+	@echo "make book serve     the same, served at http://localhost:3000 (BOOK_PORT) and rebuilt as you edit;"
+	@echo "                    opens your browser (BOOK_OPEN=0 doesn't); also make book-serve"
+	@echo "make book pdf       the same as a PDF, typeset with Typst: build/book-pdf/tome-<version>.pdf"
 	@echo "make deploy INSTALL_DIR=<game folder>   copy tome.mix there (nothing else writes into a game folder)"
 	@echo "make container      build the $(IMAGE) image: the whole toolchain, Wine and Xvfb"
 	@echo "make container-test / container-e2e   build and test inside it (build-container/)"
@@ -171,6 +175,37 @@ dist:
 
 bindings:
 	tools/gen-rust-bindings.sh
+
+# The book (docs/SUMMARY.md): mdBook, from `cargo install mdbook` or a release binary.
+# `make book serve` (or make book-serve) serves it at http://localhost:$(BOOK_PORT)
+# and rebuilds it as you edit; BOOK_OPEN=0 doesn't open the browser. `make book
+# pdf` typesets it as build/book-pdf/tome-<version>.pdf with Typst (tools/book-pdf.py;
+# BOOK_PAPER=us-letter for US paper).
+MDBOOK ?= mdbook
+BOOK_PORT ?= 3000
+BOOK_OPEN ?= 1
+book:
+	@command -v $(MDBOOK) >/dev/null || { echo "make book needs mdBook: cargo install mdbook"; exit 2; }
+	python3 -I tools/check-book.py
+ifneq ($(filter serve,$(MAKECMDGOALS)),)
+	$(MDBOOK) serve --port $(BOOK_PORT) $(if $(filter 1,$(BOOK_OPEN)),--open)
+else ifneq ($(filter pdf,$(MAKECMDGOALS)),)
+	@command -v typst >/dev/null || { echo "make book pdf needs Typst: https://github.com/typst/typst/releases (docs/building.md)"; exit 2; }
+	BOOK_PAPER=$(BOOK_PAPER) python3 -I tools/book-pdf.py
+else
+	$(MDBOOK) build
+	@echo "book: build/book/index.html (make book serve: http://localhost:$(BOOK_PORT))"
+endif
+
+book-serve:
+	@$(MAKE) --no-print-directory book serve
+
+# `serve` and `pdf` only say what `make book` does.
+ifneq ($(filter serve pdf,$(MAKECMDGOALS)),)
+.PHONY: serve pdf
+serve pdf:
+	@:
+endif
 
 deploy: $(BUILD)/CMakeCache.txt
 	@test -n "$(INSTALL_DIR)" || { echo "make deploy INSTALL_DIR=<your Warcraft III 1.27b folder>"; exit 1; }

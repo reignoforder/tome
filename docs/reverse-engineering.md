@@ -93,9 +93,226 @@ Everything below is about 1.27b; RVAs in this document are 1.27b's.
   `CScreenFrame::GetCurrent` `0x60A030` (`.data 0xACE754`, set once by
   `0x60A210`), `CInfoPanel.inventory_cover` `+0x14C` (stored before the
   `SetPointAbsolute` call at `0x371615`).
-- **Not mapped (no use in Tome):** CSpriteFrame.view, CBattleNetGateways::LoadRegistry,
-  CSlider::SetValue, CameraPresets (not a table in 1.26a), CrashHandler::*,
-  CGxDeviceD3d::WndProc.
+- **Mapped for mods too:** CSlider::SetValue (`0x61EE70`, x87, the same
+  clamp, store and notify call), CBattleNetGateways::LoadRegistry
+  (`0x59EE10`, called by CMainMenu's constructor at `0x5A0941` after it
+  stores CMainMenu.gateways; `ret 8`), CGxDeviceD3d::WndProc (`0x52C9C0`:
+  the focus state is .data `0xA88EC0`, then CallWindowProcA on the
+  procedure it replaced, .data `0xACC6E0`) and CSpriteFrame.view (`+0x12C`,
+  SetupCamera's `lea edx,[ecx+0x12C]`). The same code is on 1.22a to
+  1.25b (each found by its 1.26a bytes, once in each `game.dll`).
+- **Not in 1.26a:** CameraPresets (1.27a's wheel zoom table: the getters
+  `0x3018B0`, `0x301920` and `0x3019A0` build other presets on the stack,
+  6 and 18 entries from single constants, angles 304 to 335, none of them
+  1.27b's heights and distances), and
+  CrashHandler::* (game.dll's one `SetUnhandledExceptionFilter` call is
+  the CRT's `__report_gsfailure`).
+- **Direct3D 8.** 1.26a and every build before it load `d3d8.dll`
+  (Direct3DCreate8); 1.27a and 1.27b are Direct3D 9. CanDraw calls Reset
+  at device vtable `+0x38` (IDirect3DDevice8 slot 14; `+0x40` on 1.27b),
+  and LightEnable is slot 46, not 53
+  (`IDirect3DDevice.vtable.LightEnable`: `0xB8`, `0xD4` on 1.27a and
+  1.27b). d3d-reset-lights calls it through that slot.
+
+### 1.22a to 1.27a
+
+Ported from the nearest verified build by `tools/re/port_mappings.py`
+(below, "Methods and tools"), then checked symbol by symbol where the
+tool's report said to, by the game tests on each `game.dll` and by the e2e
+test in each build's game. The game files are each build's own
+(`input/<version>/`).
+
+| Build | game.dll version | PE timestamp | SizeOfImage | SHA-256 | Mapped from |
+|-------|------------------|--------------|-------------|---------|-------------|
+| 1.22a | 1.22.0.6328 | `0x48642e34` | `0x00ba0000` | `5f866bd8a45951cd2c4b22b1c80a0329246dbed847540c85430376e8c4310c84` | 1.23a |
+| 1.23a | 1.23.0.6352 | `0x49b999d7` | `0x00bc2000` | `ee6175947a8792cd672253b37deb4c5d0577e4e145ffd90fed9021c64c31ae1e` | 1.26a |
+| 1.24a | 1.24.0.6372 | `0x4a68c528` | `0x00bd4000` | `10bc0c63537a026ba65b88e53b7be24c523ae5da4419c289319c8135ee530b45` | 1.26a |
+| 1.24b | 1.24.1.6374 | `0x4a7c7eed` | `0x00bd4000` | `ee23dd7795ea82ddfc292fdd2a05d5a76d3abef801cec01f0eff68f521df0441` | 1.26a |
+| 1.24c | 1.24.2.6378 | `0x4adf5de2` | `0x00bd4000` | `9a3e4e8a8ba4fda585dac7072921fdd5cfdfe46ad1b8863606119cc59a5b3993` | 1.26a |
+| 1.24d | 1.24.3.6384 | `0x4b4d158b` | `0x00bd4000` | `4a5c60120daca440aaf1ed8c11cf62e0020f66e8903a6e932f724532a60a849a` | 1.26a |
+| 1.24e | 1.24.4.6387 | `0x4b88323b` | `0x00bd4000` | `5f7d8b25005bc12f8453839474eb37ade8869aba0570ead2b76b6a7979c904cc` | 1.26a |
+| 1.25b | 1.25.1.6397 | `0x4d55ffb6` | `0x00bb5000` | `f504ed38f43bccf011bf55dc8339efacd689f4dcd6af4afd1815f01b5d026d07` | 1.26a |
+| 1.27a | 1.27.0.52240 | `0x56bd0e1c` | `0x00cd8000` | `e04d1716603c075eb0c8e1e21cf1093a664adc5249efab396bfa08d7b09d0c3a` | 1.27b |
+
+- **Compilers:** 1.22a to 1.26a are MSVC 2005 builds (msvcr80, x87, no
+  frame pointers), so the built-in patches' 1.26a variants are theirs
+  (`kMsvc2005Builds` in `loader/src/patches.cpp`; each patch still checks
+  the bytes it changes). None of them has ASLR (1.24a to 1.26a are marked
+  NX compatible only); 1.27a is MSVC 2013 with ASLR, like 1.27b. 1.21b and earlier are MSVC 6 (msvcrt) without RTTI
+  (their type descriptors are only exception handling's): below.
+- **1.27a:** the command card's setters and `CCommandCard::PlaceButton`
+  (`0x38CCB0`) are unchecked as on 1.26a: the position check came with
+  1.27b, so 1.27a gets command-card-guard's 1.26a variant and maps no
+  `pos_check` sites. NDCToDDCWidth (`0x78A320`) has no callers; it's the
+  function after its height twin, `fmul` by DDCWidth (`0x97B49C`, a float
+  as on 1.27b). No CrashHandler::*: 1.27a's game.dll doesn't import
+  `SetUnhandledExceptionFilter`; it hands errors to Storm
+  (`SErrSetBlizzardErrorFunction`).
+- **1.24a, 1.24b, 1.24c:** CUnit has 4 bytes fewer before +0x1E4:
+  `CUnit.attack` is `0x1E4` and `CUnit.fly_height` `0x204` (both
+  `0x1E8`/`0x208` from 1.24d). The fields before it (`armor` `0xE0`,
+  `armor_type` `0xE4`) and CSelectionWar3's are as on 1.26a.
+- **Before 1.24 (1.22a, 1.23a):** the JASS compiler is 1.24's without its
+  type checks: `Jass::compile` has one stack argument fewer (`ret 4`; the
+  last, an int, came with 1.24), and JassScanner has no field at +0x88, so
+  its constructor takes one argument fewer (`ret 0x10`, the capacity still
+  last) and its text buffer is at `+0x94` (`JassScanner.text_buffer`;
+  `+0x98` from 1.24). The scanner's length check and the parser's exit are
+  1.26a's. The JASS VM's fields from +0x2864 on are 4 bytes lower too:
+  `JassVM.strings` is `0x2870` (`0x2874` from 1.24; the string table
+  getter `mov ecx,[ecx+0x2870] / shl eax,4 / add eax,[ecx+8]`, which the
+  porter can't place: none of its callers align). A local variable gets
+  a symbol of its own there: `JassVarDesc::ctor` for a local always finds
+  `sym+0x18` empty (checked in the game on the e2e map's shadowing
+  locals), so a local can't repoint a global's type and memhack-guard
+  isn't for these builds (its variant skips them; the typecast of those
+  years was the return bug, which no patch of Tome's touches).
+  `CGameWar3.local_player` (`0x28`, the GetLocalPlayer native),
+  `CGameWar3.handles` (`0x1C`, the lazy getter `cmp [ecx+0x1C],0 / lea
+  esi,[ecx+0x1C]`) and `AllianceFlags.players` (`0x78`, after
+  ObjectLookup in the GetPlayerAlliance native's callee) are checked by
+  hand on 1.22a: the votes of aligned code were split there.
+
+### 1.21b (MSVC 6)
+
+| Build | game.dll version | PE timestamp | SizeOfImage | SHA-256 | Mapped from |
+|-------|------------------|--------------|-------------|---------|-------------|
+| 1.21b | 1.21.1.6300 | `0x469fb263` | `0x00924000` | `c8e21c031e52c06a91c0b110b1d5d6f978112b395da7d05f029120d7b8219b42` | 1.22a |
+
+MSVC 6 (msvcrt): frames with `push ebp / mov ebp,esp`, `nop` padding, no
+RTTI. The porter pairs code as for the later builds, with these
+differences, each checked by hand:
+
+- **Engine code in War3.exe.** Before 1.22a game.dll imports the UI timer,
+  the 2D conversions (DDCToNDC and the rest), CGxDevice, Miles (AIL) and
+  RCString::GetText from War3.exe by ordinal, through `jmp [import]`
+  thunks (`ff 25`). War3.exe has no relocations and always loads at
+  `0x400000`. A symbol there has `"module": "war3.exe"` and an RVA in
+  War3.exe (`symbol_base`); Tome hooks it there. `UITimer::Fire` is War3.exe
+  `0x410D0` (`int __fastcall(const float* elapsed, void* timer)`).
+  RCString::GetText (`0x63B736`) and CObserver::HasEvent (`0x63B658`) are
+  game.dll's thunks: Tome only calls them.
+- **The 2D conversions** are War3.exe's, in 1.22a's order (game.dll's
+  thunks name them by ordinal; War3.exe's export table gives the address):
+  NDCToDDC `0x3D6C0` (ordinal 318), NDCToDDCRect `0x3D710` (317), DDCToNDC
+  `0x3D740` (148), DDCToNDCRect `0x3D770`, DDCToNDCWidth `0x3D7A0` (150),
+  NDCToDDCWidth `0x3D7C0`, each height twin after its Width one. They
+  multiply both ways: by `DDCWidth` (War3.exe `0x4D330`, 0.8f) from NDC
+  to DDC, and by its inverse (`DDCWidthInverse`, `0x4D338`, 1.25f) from DDC
+  to NDC, where later builds divide by 0.8. Only the conversions read the
+  two (four each). widescreen points the inverse's operands at Tome's
+  1/width, so the UI keeps its proportions on 1.21b too.
+- **Imports in War3.exe.** game.dll imports neither Miles nor GetTickCount
+  (it reads `timeGetTime`); War3.exe imports both. `Import.AIL_open_digital_driver`
+  (`0x4B744`) and `Import.GetTickCount` (`0x4B0F4`) are War3.exe's slots,
+  hooked there (`"module": "war3.exe"` on an import), so the sound start-up
+  waits for mods as on later builds.
+- **No Scheduler::SetPeriod.** The scheduler is War3.exe's (the functions
+  around 1.22a's `0x61B0C0` are thunks in 1.21b's game.dll), but there's no
+  frame period to set: no `maxfps` option (the string is in neither file),
+  no case in the option switch (`0x3320`) that converts frames per second,
+  and none of War3.exe's 22 GetTickCount callers reads a period from its
+  record (1.22a's at `+0x48`).
+- **Frame classes without RTTI.** Each vtable's class list (`"is"`) comes
+  from the constructors: a constructor calls its base's (which stores the
+  base's vtable), then stores its own. Classes 1.22a's RTTI doesn't name
+  are `Unnamed_<rva>.vtable`, their list from the nearest named ancestor.
+  Every class Tome checks by name needs its vtable listed (a test checks):
+  CGameChatroom `0x71E058` (its constructor `0x240040` stores it at
+  `0x240091`, the CObserver part's `0x71E034` at `+0xB4`; without it the
+  handshake never saw the lobby) and CChatEditBar `0x70F5D0` (the in-game
+  chat box, for `frames::typing`; its destructor at `0x12AFE3` releases
+  `+0x1E4` as 1.22a's does).
+- **Lobby lines are serialized by the sender.** 1.22a's NetSendLobbyEvent
+  (`0x58EB80`) wraps a list form (`0x5872E0`) that serializes the event
+  itself. 1.21b's `0x294570` (`NetSendLobbyMessage`) takes the message
+  already built: `ecx` the recipients' net ids, `edx` their count (`0xFD`
+  alone is everyone), then the message and the net index; `ret 8`. Its
+  callers build the message on their stack, as `0x0F75E0` does: a
+  `0x5CC`-byte message (NetMessage.size), its store's base fields (data,
+  base and capacity 0, `+0x14` -1), NetMessageStore's vtable `0x70DE64`
+  and its slot 0 (`0x0F5DE0`: the inline buffer at `+0x18`, capacity
+  `0x5B4`), NetMessage's vtable `0x70DE30` and InitHeader (`0x6DA380`),
+  the type byte (CDataStore::PutByte, the thunk `0x63B712` to War3.exe
+  ordinal 500, `0x43DD40`), the text (CNetEventLobby::WriteText,
+  `0x29B050`); after the send, NetMessageStore's slot 1 (`0x0F5E00`) and
+  CDataStore's (`0x70A298`) free it, each only if `+0xC` isn't -1. The
+  handshake does the same (`handshake.cpp`, `send_lobby`); passing the
+  event as 1.22a does sent garbage and crashed the client.
+- **CAgent.id** is `0xC` as later (the handle hash `0x32BBC0` keys on
+  `[agent+0x10]`); the HandleManager layout (`+0x188`, `+0x194` to
+  `+0x19C`, `+0x1C0`, `+0x1C8`) is 1.22a's.
+- **CGameUI** is 12 bytes smaller from about `+0x1D0` (`mode` `0x1B4` is
+  the same; checked in CGameUI's destructor `0xEC0D0` against 1.22a's, its
+  frame setup `0xEB0xx` and SetMode `0xF2CF0`): `camera` `0x248`,
+  `esc_menu` `0x21C`, `world_frame` `0x3B0`, `info_panel` `0x3B8`,
+  `command_card` `0x3BC`, `minimap` `0x3B4`, `time_of_day` `0x3EC`,
+  `portrait` `0x3E8`, `minimap_layer` `0x410`, `console_upper` `0x414`,
+  `portrait_layer` `0x418`, `console` `0x41C`. No Always Show Health Bars
+  option yet (the options switch `0x3746` has no store for it):
+  `CGameUI.healthbars` isn't mapped.
+- **CGlueMgr** (`0x1AC` bytes, constructor `0x241C10`): the sprites are at
+  `+0x190`, `+0x194`, `+0x198`, made by `0x242520`.
+- **CPlayerWar3::SetState** is `0x29E590` (`ret 8`; the code of 1.22a's).
+  SyncedInt::Get (`0x88E10`) has ObjectLookup inlined; `0x88D90` is
+  SyncedInt::Set.
+- **Native registration:** `push sig; mov edx,name; mov ecx,func; call
+  BindNative` (`0x6A25B0`). NetScheduleAction is `0x294490`.
+- **CUnit::SetMoveSpeed** `0x1A82C0` and **CUnit::SetAcquireRange**
+  `0x1A3650` (by their natives).
+- **Patches:** blp-guard's 1.26a site has the same bytes (`0xD7763`);
+  ambient-sound and memhack-guard are skipped as on the MSVC 2005 builds
+  (`kMsvc6Builds`): the e2e map's shadowing locals keep the global's type
+  (as on 1.22a). jass-token-guard has a variant of its own: nextToken
+  (`0x6BFEE0`) clears its flag at `0x6BFEFC` as later builds do, and the
+  length check is `mov eax,[esi+0x1C] / test eax,eax / jne 0x6C0103`
+  (`0x6BFF7D`, 11 bytes); the exit pops edi and esi and returns -2, as on
+  1.27b. JassScanner::ctor is `0x6BFB10` (capacity last, `ret 0x10`;
+  Jass::compile makes the scanner on its own stack with `0x834`).
+- **Graphics device** (game.dll's, Direct3D 8): CanDraw `0x0D3540` (device
+  vtable `0x70C338`, slot `+0x38`; on D3DERR_DEVICENOTRESET at `0x0D35E8`
+  ReleaseForReset(0) `0x0D06F0`, BuildPresentParams `0x0D0630`, Reset
+  `+0x38` and RestoreState `0x0D3FE0`), SetGamma `0x0D0A90` (slot
+  `+0x1C`), WndProc `0x0D0060`; OpenGL's CanDraw `0x0D5E90` (vtable
+  `0x70C3F8`, slot `+0x38`), CreateContext `0x0CB950` and DestroyContext
+  `0x0CB9B0` (wglCreateContext and wglDeleteContext through `0x0CF7E0` and
+  `0x0CF900`).
+- **The Options screen:** COptionsMenu's vtable is `0x71ADE8` (its
+  constructor stores it at `0x20EB0D`; an earlier port's `0x71B908` is
+  never stored by any code), OnEvent `0x20FB50` (slot 3, a jump table over
+  0-0x18), SetPanel `0x20F9A0` (panels at `+0x1FC`, `+0x22C`, `+0x264`),
+  AnimateBackdrop `0x20FA90`, Save `0x20F3E0` (called by the OK handler,
+  `0x20FED9`).
+- **Also:** CSlider::SetValue `0x655990`, CBattleNetGateways::LoadRegistry
+  `0x22D610` (`ret 8`), TextTags::Create `0x32C6C0` (the CreateTextTag
+  native `0x2D6BA0` jumps to it), CSpriteFrame.view `+0x12C`.
+- **Not in 1.21b:** `__report_gsfailure` (MSVC 6 has no `/GS`), the
+  health-bar option (above), CNetEventSyncStoredInteger::Init (inlined:
+  Tome uses CNetEventGameCache::Init and the vtable), CameraPresets (no
+  table), the command card's position checks and CrashHandler::* (1.27b's).
+  `tests/test_mappings.cpp` lists every name a build lacks and why.
+- **JassVarDesc::ctor** is `0x6BE440`, one constructor for every variable
+  kind as on 1.22a to 1.26a, with one argument more: kind, a0, typeNode,
+  sym, a value stored at `+0x28` (1.22a zeroes it; every caller passes 0),
+  then a3 at `+0x2C`; `ret 0x18`. It doesn't write `sym+0x18`; its callers
+  do (`0x6B93A0` after a local's, `0x6B971D` after a global's), on a symbol
+  of the local's own (the e2e map's shadowing global keeps its type), so
+  memhack-guard isn't for this build.
+- **CItem.vtable** is `0x717400`: its slot 22 (`+0x58`) returns "CItem",
+  as CUnit's returns "CUnit". **CLeaderboard.vtable** is `0x710C78` (its
+  allocation names `CLeaderboard.h`); CTeamSetup's isn't mapped.
+- **Before 1.21b** (1.11 to 1.21a) War3.exe is SafeDisc-protected
+  (sections `.iyhivx` and `.wwaw`, entry `0x4DF07A`, `CmdLineExt02.dll`):
+  its first 16 KB of code (`0x401000`–`0x405000`) is encrypted until it
+  runs, and under Wine it never gets past the protection. game.dll's own
+  start-up calls into that code, so the game tests can't load it either.
+  The porter maps 1.21a fully from 1.21b (a source without RTTI: the
+  mapping's `"is"` vtables stand in, paired slot by slot; War3.exe symbols
+  by their code with absolute addresses and call targets masked), but
+  without a way to run it, it isn't shipped.
+- **Game tests:** Wine 11 maps an exe loaded as a library away from its
+  base even without relocations, so the tests load a copy of War3.exe
+  marked as a DLL (`tests/game/test_game.cpp`).
 
 ## How Tome gets in
 
@@ -408,7 +625,7 @@ static reading of `+0xB8` as "the type". GetType `0x91B340`/SetType
 | CLayoutFrame::SetPoint | `0x111600` | `void __thiscall(int point, CLayoutFrame* rel, int relPoint, float x, float y, int update)`, `ret 0x18`, 347 callers. **Call on `frame + 0xB4`** and pass `other + 0xB4`. Anchors are stored at `[layout + point*4 + 8]`; setting a point replaces that point's anchor. |
 | Frame points | | 1.31's FRAMEPOINT numbering: TOPLEFT 0, TOP 1, TOPRIGHT 2, LEFT 3, CENTER 4, RIGHT 5, BOTTOMLEFT 6, BOTTOM 7, BOTTOMRIGHT 8. |
 | Show / Hide | vtable `+0xD4` / `+0xD0` | Both `__thiscall()`. **Hide sets bit 0** of `[frame+0xB0]` (it is a *hidden* flag) and marks children with bit 1 ("hidden by parent"); Show clears it. **Show also shows every child**, so hide sub-frames after showing a parent. Visible frames read `0x2C`, hidden ones `0x2D`. |
-| Destroy | vtable `+0xD8` | `__thiscall(int flags)`; CreateFrame's helper calls it with 1 when a frame fails to initialize, and CGlueMgr::SetScreen and CGameWar3::Reset destroy screens and the in-game UI with it: the deleting destructor. Tome calls it with 1 for frames mods made (`frame_destroy`, `BlzDestroyFrame`; verified on 1.27b's disassembly): CFrame's is `0xF55D0`, which runs the base teardown `0xECCB0`, then frees `+0x160`. With the flag set and a parent at `+0x20` it unlinks the frame from the parent's child list (`0xF1010(0, 0, 1)` → `0xF05A0`, which also destroys the list's node, the reference that keeps the frame alive); it destroys the child frame at `+0x38` through the same slot, clears `0xD47820`–`0xD4782C` (the game's hover and capture frames, each through its own vtable slot) and the focus `0xD47830` where they are this frame, removes it from the name table (`0xF1B70`, the entry at `+0x4C`) and frees its listeners (`+0x2C`, `+0x30`). So the name and context are free again afterwards, and the pointer is dead. Not mapped for 1.26a (`CFrame.vtable.Destroy` is optional; `frame_destroy` says UNAVAILABLE there). |
+| Destroy | vtable `+0xD8` | `__thiscall(int flags)`; CreateFrame's helper calls it with 1 when a frame fails to initialize, and CGlueMgr::SetScreen and CGameWar3::Reset destroy screens and the in-game UI with it: the deleting destructor. Tome calls it with 1 for frames mods made (`frame_destroy`, `BlzDestroyFrame`; verified on 1.27b's disassembly): CFrame's is `0xF55D0`, which runs the base teardown `0xECCB0`, then frees `+0x160`. With the flag set and a parent at `+0x20` it unlinks the frame from the parent's child list (`0xF1010(0, 0, 1)` → `0xF05A0`, which also destroys the list's node, the reference that keeps the frame alive); it destroys the child frame at `+0x38` through the same slot, clears `0xD47820`–`0xD4782C` (the game's hover and capture frames, each through its own vtable slot) and the focus `0xD47830` where they are this frame, removes it from the name table (`0xF1B70`, the entry at `+0x4C`) and frees its listeners (`+0x2C`, `+0x30`). So the name and context are free again afterwards, and the pointer is dead. The same slot in every mapped build: CHighlightFrame's vtable `+0xD8` is the same function from 1.21b to 1.27b (1.26a `0x606910`, 1.21b `0x1F870`: the same calls, `+0x160`/`+0x164` and source line `0x26E`). `CFrame.vtable.Destroy` stays optional (`frame_destroy` says UNAVAILABLE without it). |
 | Setup | vtable `+0xDC` | `int __thiscall(int, int)`. CreateFrame calls it on every new frame after construction (failure → `+0xD8(1)`). CMainMenu's override binds its buttons; CGameUI has none. |
 | CLayoutFrame::SetWidth | `0x1116C0` | `void __thiscall(float width)` on `frame+0xB4`: stores `+0x58`, then tail-calls the layout update `0x111390` (`ret 4`). SetHeight is `0x111520` (`+0x5C`). GetWidth/GetHeight are the layout vtable's `+0x18`/`+0x1C` (results on the x87 stack). |
 | `0x0F07B0` | | `__thiscall(byte value, int force)`. Writes a byte at `+0xAC` on the frame and recursively on its children, then calls vtable `+0xA4`. Likely alpha/fade; not needed so far. |
@@ -768,6 +985,59 @@ GetCameraTargetPositionX reads) with `TOME_DEBUG_CLICKS` `move:` steps:
 every edge, and the bottom edge both over and beside the console, scrolled
 the same at 75% as at 100%.
 
+### Fonts and the characters they draw
+
+Why Cyrillic and Chinese came out as nothing on the English game, and how
+Tome gives its own frames a font that has them (`ui_font.cpp`; checked in
+game on 1.27b and 1.26a, December 2026):
+
+- The text layout (0x12E260 and its siblings) reads the string as UTF-8
+  (0x06D370 decodes a code point, any length; 0x12C170 tokenizes it: line
+  breaks, `|c` colors) and asks the font's glyph cache (0x130AE0) for
+  each code point. The cache renders a missing glyph through FreeType,
+  linked into game.dll (named by what they do): FT_Get_Char_Index
+  (0x8EB3A0, fastcall face, code: the face's charmap +0x5C), then likely
+  FT_Load_Glyph (0x8EBD70) and FT_Render_Glyph (0x8ED430), from 0x1362E0. A
+  face is loaded once per file name (0x1353F0: FT_New_Memory_Face 0x8EC2B0,
+  then FT_Select_Charmap 0x8ED550 with `unic`), so code points go straight
+  to the font's Unicode cmap. **Nothing filters characters**: glyph 0 (none
+  in the font) draws nothing. Logging FT_Get_Char_Index showed every
+  Cyrillic code point of the Russian menu getting glyph 0 from "Friz
+  Quadrata TT", and the same menu drew in full once the face was loaded
+  from `Fonts\dfst-m3u.ttf` instead.
+- Every font the English game's frames use is `Fonts\FRIZQT__.TTF`: FDF
+  `FrameFont` names a skin key (`MasterFont`, `EscMenuTextFont`, ...; all
+  Friz Quadrata in war3skins.txt), which the frame takes when it's made from
+  its definition (0x0E9700 for a frame's font: the definition's key through
+  the callback at 0xD47740, set to FrameDef::SkinString 0x2D4C60, then
+  CTextFrame::SetFont at 0x0E978B). A file name in `FrameFont` isn't a key:
+  SkinString empties the buffer and the frame gets no font, which is why
+  `FrameFont "Fonts\dfst-m3u.ttf"` didn't help (the earlier attempt's change
+  of face was that fallback).
+- war3.mpq has other fonts: Nimrod MT (`NIM_____.ttf`: Latin-1, all of
+  Latin Extended-A, Cyrillic), Song Light (`dfst-m3u.ttf`: GB2312's 6763
+  hanzi, Cyrillic, kana, 19 Latin-1 letters), DFKGothic (`DFHeiMd.ttf`:
+  Hangul, 4620 hanzi), SquareGothic (`tt5500m_.ttf`) and `dffn_b31.ttf`
+  (13068 hanzi, Big5).
+- config.txt's `[Game] LANGID` (read at 0x193B30) sets 0xD4ADF4 for
+  0x404, 0x411-0x412, 0x41E and 0x804 (Chinese, Japanese, Korean, Thai):
+  the layout then measures and breaks lines differently (0x12B1CE,
+  0x12E764). It isn't needed to draw the letters; on the English game
+  Chinese lines break only at spaces.
+
+Tome points FrameDef::SkinString's call to Skin::GetString (0x2D4C78;
+1.26a 0x57B526) at a check: while Tome makes its own frames, a font file
+the skin answers becomes the first of those fonts with every letter of
+Tome's language. After a change of language it gives its existing text
+frames the new font with CTextFrame::SetFont (0x0F0BC0; 1.26a 0x5FB960),
+at the height CFrame::GetFontHeight returns (0x0ED730; 1.26a 0x5FB9C0) and
+the flags of the frame's font (CFrame.font +0x30, Font::GetFlags 0x19D720;
+1.26a 0x4CC400): what CTextFrame's own SetScale (0x0FDD90; 1.26a 0x611210)
+does. A GLUETEXTBUTTON keeps the new font when hovered. 1.22a to 1.25b
+have 1.26a's code for all four functions and 1.27a has 1.27b's (found by
+their bytes; the call to Skin::GetString checked in each, and the patch by
+the game tests on each build's game.dll, not in game).
+
 ### Battle.net gateways
 
 The servers the Battle.net button connects to (the magnifier next to it
@@ -882,7 +1152,8 @@ gamma ramp is sent again by RestoreState. Tome's d3d-reset-lights patch
 disables the 8 lights before Reset (only on ReleaseForReset(0), not the
 teardown's ReleaseForReset(1)) (`docs/known-bugs.md`, "Under Wine"),
 through the `IDirect3DDevice9*` at `+0x584` (`CGxDeviceD3d.d3d_device`, 0
-before CreateDevice and after teardown). The device's window is at `+0x574`
+before CreateDevice and after teardown; an `IDirect3DDevice8*` before 1.27a,
+whose LightEnable is another vtable slot: `IDirect3DDevice.vtable.LightEnable`). The device's window is at `+0x574`
 (`CGxDeviceD3d.window`: CanDraw's GetClientRect, DestroyWindow in `0x1401E0`).
 
 The renderer is picked once at startup (`0x044ED0`): Direct3D, unless the
@@ -1091,7 +1362,7 @@ Tome hooks `RemovePlayer`.
 
 | What | RVA | Notes |
 |------|-----|-------|
-| CGameWar3::SaveGame | `0x1E8630` | `int __fastcall(const char* path, int flag)`, writes the CSaveGame. Two callers: the `SaveGame` native (`0x211360`, path from `0x1FFFD0`: "Save\Profile<n>\CustomSaves\<map>\<name>", **no extension added**) and the network save handler (`0x26F4xx`, the Esc menu's Save Game: pauses with SetPaused(1, 0xFF, 1, 0, 0), fires `EVENT_GAME_SAVE` through `0x284760` on the handle manager, path from `0x2BFC90`). |
+| CGameWar3::SaveGame | `0x1E8630` | `int __fastcall(const char* path, int flag)`, writes the CSaveGame. Two callers: the `SaveGame` native (`0x211360`, path from `0x1FFFD0`: `Save\Profile<n>\CustomSaves\<map>\<name>`, **no extension added**) and the network save handler (`0x26F4xx`, the Esc menu's Save Game: pauses with SetPaused(1, 0xFF, 1, 0, 0), fires `EVENT_GAME_SAVE` through `0x284760` on the handle manager, path from `0x2BFC90`). |
 | Load request | `0x1E7630` | thiscall(path, ?, flag), `ret 0xC`, called by `LoadGame`, `ChangeLevel` and the in-game Load Game: a path ending in `.w3z` (`+0x32C` = 1) is a saved game, anything else a map; the path goes to the RCString at `+0x2F0`, which the next game's `CGameWar3` still has while it loads. `LoadGame("x")` with a name saved without `.w3z` loads nothing and returns to the main menu. |
 | HandleManager::FireGameLoaded | `0x284740` | thiscall, no arguments: fires `EVENT_GAME_LOADED`. Called by the saved game loader (`0x1E3730`, at `0x1E3C0F`) once the state is read, before EnterGame. |
 
@@ -1156,8 +1427,8 @@ and its second weapon (harvesting) 0 + 1d1 every 1.1 s at 66. Tome reads
 these but doesn't write them yet: base damage follows the hero's
 attribute, so the game rewrites at least that one.
 
-**Every unit, item and destructable.** GroupEnumUnitsOfPlayer (`0x204560`
-/ `0x3C42C0`) ends in `0x22F150` / `0x3E7C30`, which calls ForEachAgent
+**Every unit, item and destructable.** GroupEnumUnitsOfPlayer
+(`0x204560` / `0x3C42C0`) ends in `0x22F150` / `0x3E7C30`, which calls ForEachAgent
 (`0x04C410` / `0x46D1B0`, fastcall, `ret 8`) with the class's type tag
 (`'+w3u'` from a two-instruction `mov eax, tag; ret`; `'+w3i'` items,
 `'+w3d'` destructables; the same tags on both builds) and a callback. The
@@ -1823,10 +2094,33 @@ and by a unit test against the local file.
   names lead straight to the code that looks those frames up.
 - **Class → vtable:** `python3 -I tools/re/rtti.py input/1.27b/game.dll CTextFrame --base CFrame`.
   Prints the overridden slots, which narrows down where a class's own code is.
+- **Another build's mapping:** `python3 tools/re/port_mappings.py input/1.26a/game.dll mappings/1.26a.json input/1.24e/game.dll 1.24e mappings/1.24e.json --report report.txt`
+  (needs capstone in a venv: `pip install capstone`; about 2 minutes and
+  1.5 GB a run, so cap it: `systemd-run --user --scope -p MemoryMax=4G`).
+  It pairs functions from what doesn't depend on addresses (strings and
+  imports one function uses, RTTI vtables slot by slot, the natives by
+  name and table), spreads the pairs through aligned instructions'
+  callees and globals, and places every symbol: call sites and places in
+  code by the aligned instruction, vtable slot offsets from the paired
+  vtables, struct offsets by the displacements in the class's own
+  functions. Then run `signatures.py --write` on the result. The report
+  lists what to check by hand: pairs found only by a fallback, LOW
+  CONFIDENCE pairs (code and callers unalike), `ret` differences (the
+  `sig` then needs fixing: one stack argument fewer crashes a hook),
+  offsets that changed or whose votes are split, and globals on weak
+  votes. Port from the nearest verified build: neighbours with the same
+  compiler pair 516 of 516 symbols; from 1.27b to 1.26a (another
+  compiler) about 490, a few of them wrong (every wrong one so far was
+  flagged).
 - **Byte signatures:** `python3 -I tools/re/signatures.py input/1.27b/game.dll mappings/1.27b.json [--write]`.
   Prints each function's signature (relocated bytes masked as `??`), compares
   it with the file and, with `--write`, fills in `bytes`. Exits non-zero if a
   stored signature differs.
+- **Stack arguments:** `python3 -I tools/re/check_rets.py input/1.27b/game.dll mappings/1.27b.json [input/1.27b/War3.exe]`
+  (or `--all .` for every build in `input/`, the test `tome_mapping_rets`).
+  Follows each mapped function's branches (capstone) and checks that every
+  `ret N` pops what its `conv` and `sig` say. It found that 1.21b's
+  `NetSendLobbyEvent` was the list form (`NetSendLobbyEventList`).
 - **Model animations:** extract with `tome-mpq`, then `python3 -I tools/re/mdx_info.py file.mdx`.
 - **MPQ contents:** `wine build/tools/mpq/tome-mpq.exe list|extract|put …` (build with `-DTOME_BUILD_DEV_TOOLS=ON`).
 - **Runtime checks:** log values from inside the game (e.g. frame flag words

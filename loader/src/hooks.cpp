@@ -4,6 +4,7 @@
 #include "core/x86.h"
 #include "guard.h"
 #include "log.h"
+#include "mappings.h"
 #include "mod_mappings.h"
 #include "patch.h"
 #include "shade.h"
@@ -189,7 +190,8 @@ std::set<std::string> g_reserved;  // functions a built-in patch owns; mods can'
 // inside a function (its "size"), is reserved too.
 struct ReservedRange {
     mappings::Kind kind;
-    uint32_t start, end;  // RVAs, end exclusive
+    std::string module;   // Symbol::module: "" for game.dll
+    uint32_t start, end;  // RVAs in that module, end exclusive
 };
 std::vector<ReservedRange> g_reserved_at;
 // Handler::name for handlers hooked by another name than their target's own:
@@ -668,7 +670,7 @@ void reserve(const std::string& name) {
     g_reserved.insert(name);
     if (const mappings::Symbol* sym = g_build ? g_build->find(name) : nullptr) {
         const uint32_t size = sym->kind == mappings::Kind::Function && sym->size ? sym->size : 1;
-        g_reserved_at.push_back({sym->kind, sym->value, sym->value + size});
+        g_reserved_at.push_back({sym->kind, sym->module, sym->value, sym->value + size});
     }
 }
 
@@ -676,7 +678,9 @@ void unreserve(const std::string& name) {
     ExclusiveLock hold(g_lock);
     g_reserved.erase(name);
     if (const mappings::Symbol* sym = g_build ? g_build->find(name) : nullptr) {
-        std::erase_if(g_reserved_at, [&](const ReservedRange& r) { return r.kind == sym->kind && r.start == sym->value; });
+        std::erase_if(g_reserved_at, [&](const ReservedRange& r) {
+            return r.kind == sym->kind && r.module == sym->module && r.start == sym->value;
+        });
     }
 }
 
@@ -687,7 +691,7 @@ bool is_reserved(const std::string& name) {
     const mappings::Symbol* sym = lookup(name);
     if (!sym || (sym->kind != mappings::Kind::Function && sym->kind != mappings::Kind::Import)) return false;
     return std::any_of(g_reserved_at.begin(), g_reserved_at.end(), [&](const ReservedRange& r) {
-        return r.kind == sym->kind && sym->value >= r.start && sym->value < r.end;
+        return r.kind == sym->kind && r.module == sym->module && sym->value >= r.start && sym->value < r.end;
     });
 }
 
@@ -731,14 +735,21 @@ Target* install_symbol(const std::string& name, const mappings::Symbol* sym, std
     }
     // Tome's mapping was checked at startup, mods' files when they were read
     // (mod_mappings::verify).
-    if (sym->kind == mappings::Kind::Import) {
-        return install_import(name, g_game_base + sym->value, sym->convention, sym->signature, error);
-    }
-    if (sym->kind != mappings::Kind::Function) {
+    if (sym->kind != mappings::Kind::Function && sym->kind != mappings::Kind::Import) {
         error = std::string("a ") + mappings::to_string(sym->kind) + ", not a function";
         return nullptr;
     }
-    return install(name, g_game_base + sym->value, sym->convention, sym->signature, sym->bytes, error);
+    // Both kinds count from their module's base: an import slot of War3.exe
+    // (before 1.22a, where War3.exe imports Miles) is War3.exe's.
+    const uintptr_t base = symbol_base(*sym, g_game_base);
+    if (!base && !sym->module.empty()) {
+        error = sym->module + " isn't loaded";
+        return nullptr;
+    }
+    if (sym->kind == mappings::Kind::Import) {
+        return install_import(name, base + sym->value, sym->convention, sym->signature, error);
+    }
+    return install(name, base + sym->value, sym->convention, sym->signature, sym->bytes, error);
 }
 
 } // namespace
@@ -750,7 +761,8 @@ Target* find_or_install(const std::string& name, std::string& error) {
     // runs (mod_mappings publishes it anew, or withdraws it), and the name
     // then hooks what the file maps now, or nothing. What was hooked at the
     // old place stays, and stays unhookable by that name.
-    if (bound && (sym ? bound->address == g_game_base + sym->value : name.find('/') == std::string::npos)) {
+    if (bound && (sym ? bound->address == symbol_base(*sym, g_game_base) + sym->value
+                      : name.find('/') == std::string::npos)) {
         return bound;
     }
     if (bound && sym) bind_name(name, nullptr);

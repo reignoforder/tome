@@ -12,11 +12,19 @@ struct GameAlias {
     GameVersion version;
 };
 
-// Builds the community refers to by name. 1.27b is confirmed from this repo's
-// game.dll; the others are from community sources. Verify each one against a
-// real binary when adding its mappings.
+// Builds the community refers to by name, each checked against its own
+// game.dll's file version (Blizzard's patches for The Frozen Throne).
 const GameAlias kGameAliases[] = {
+    {"1.21a", {{1, 21, 0, 6263}}},
+    {"1.21b", {{1, 21, 1, 6300}}},
+    {"1.22a", {{1, 22, 0, 6328}}},
+    {"1.23a", {{1, 23, 0, 6352}}},
+    {"1.24a", {{1, 24, 0, 6372}}},
+    {"1.24b", {{1, 24, 1, 6374}}},
+    {"1.24c", {{1, 24, 2, 6378}}},
+    {"1.24d", {{1, 24, 3, 6384}}},
     {"1.24e", {{1, 24, 4, 6387}}},
+    {"1.25b", {{1, 25, 1, 6397}}},
     {"1.26a", {{1, 26, 0, 6401}}},
     {"1.27a", {{1, 27, 0, 52240}}},
     {"1.27b", {{1, 27, 1, 7085}}},

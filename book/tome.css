@@ -1,0 +1,192 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The book's look (book.toml additional-css): Warcraft III's menus in
+ * colours only, no game art or fonts. Coal becomes "Stone" (dark stone,
+ * gold trim, the default) and Light becomes "Parchment"; book/tome.js
+ * renames them in the theme menu. Headings use the system's serif fonts. */
+
+:root {
+    --tome-heading-font: "Palatino Linotype", "Book Antiqua", Palatino, "URW Palladio L", "TeX Gyre Pagella", Georgia, serif;
+}
+
+/* Stone: dark stone and leather, gold trim. */
+.coal {
+    --bg: #15120e;
+    --fg: #d8ccb4;
+    --sidebar-bg: #0e0c09;
+    --sidebar-fg: #bfae8a;
+    --sidebar-non-existant: #5c5240;
+    --sidebar-active: #f4c542;
+    --sidebar-spacer: #3a3124;
+    --scrollbar: #6b5a36;
+    --icons: #8a7547;
+    --icons-hover: #f4c542;
+    --links: #e8b33a;
+    --inline-code-color: #f0d88a;
+    --theme-popup-bg: #1d1913;
+    --theme-popup-border: #8a6d2c;
+    --theme-hover: #2b2419;
+    --quote-bg: #211b13;
+    --quote-border: #8a6d2c;
+    --warning-border: #d4622a;
+    --table-border-color: #3a3124;
+    --table-header-bg: #2e2617;
+    --table-alternate-bg: #1a1611;
+    --searchbar-border-color: #8a6d2c;
+    --searchbar-bg: #1d1913;
+    --searchbar-fg: #e6d8b8;
+    --searchbar-shadow-color: #000;
+    --searchresults-header-fg: #a89668;
+    --searchresults-border-color: #3a3124;
+    --searchresults-li-bg: #1d1913;
+    --search-mark-bg: #7a5a12;
+    --footnote-highlight: #e8b33a;
+    --overlay-bg: rgba(0, 0, 0, 0.5);
+    --sidebar-header-border-color: #8a6d2c;
+    --copy-button-filter: invert(45%) sepia(30%) saturate(600%) hue-rotate(5deg) brightness(85%);
+    --copy-button-filter-hover: invert(78%) sepia(60%) saturate(700%) hue-rotate(2deg) brightness(100%);
+    --tome-gold: #f4c542;
+    --tome-gold-dim: #8a6d2c;
+    --tome-heading: #f4c542;
+    --tome-panel: #1d1913;
+    --tome-glow: rgba(244, 197, 66, 0.25);
+}
+
+/* Parchment: a quest log's paper, dark ink, gold-brown trim. */
+.light {
+    --bg: #f3e9d2;
+    --fg: #2e2416;
+    --sidebar-bg: #2a2117;
+    --sidebar-fg: #d9c9a3;
+    --sidebar-non-existant: #8a7b5c;
+    --sidebar-active: #f4c542;
+    --sidebar-spacer: #4a3c28;
+    --scrollbar: #a08a5a;
+    --icons: #8a6d3a;
+    --icons-hover: #4a3410;
+    --links: #8c4a0e;
+    --inline-code-color: #5a2d0c;
+    --theme-popup-bg: #f8f0dc;
+    --theme-popup-border: #a08048;
+    --theme-hover: #e9dbb8;
+    --quote-bg: #ebdcb9;
+    --quote-border: #a08048;
+    --table-border-color: #d6c39a;
+    --table-header-bg: #e2cfa2;
+    --table-alternate-bg: #efe2c4;
+    --searchbar-border-color: #a08048;
+    --searchbar-bg: #fbf5e6;
+    --search-mark-bg: #f2cf72;
+    --sidebar-header-border-color: #a08048;
+    --tome-gold: #a0721c;
+    --tome-gold-dim: #c4a66a;
+    --tome-heading: #6b3d0a;
+    --tome-panel: #ebdcb9;
+    --tome-glow: rgba(160, 114, 28, 0.2);
+}
+
+.coal, .light {
+    --content-max-width: 820px;
+}
+
+/* Headings: serif, gold, with a gold rule under the big ones. */
+.coal .content h1, .coal .content h2, .coal .content h3, .coal .content h4,
+.light .content h1, .light .content h2, .light .content h3, .light .content h4,
+.coal .menu-title, .light .menu-title {
+    font-family: var(--tome-heading-font);
+    color: var(--tome-heading);
+    letter-spacing: 0.02em;
+}
+.coal .content h1, .light .content h1 {
+    font-variant: small-caps;
+    padding-bottom: 0.3em;
+    border-bottom: 2px solid transparent;
+    border-image: linear-gradient(90deg, transparent, var(--tome-gold) 15%, var(--tome-gold) 85%, transparent) 1;
+}
+.coal .content h2, .light .content h2 {
+    padding-bottom: 0.2em;
+    border-bottom: 1px solid transparent;
+    border-image: linear-gradient(90deg, var(--tome-gold-dim), transparent 80%) 1;
+}
+.coal .content h1, .coal .content h2 { text-shadow: 0 0 12px var(--tome-glow); }
+.coal .content :is(h1, h2, h3, h4) a.header,
+.light .content :is(h1, h2, h3, h4) a.header { color: inherit; }
+
+/* The sidebar: a dark leather panel with a gold edge. */
+.coal .sidebar, .light .sidebar {
+    background: linear-gradient(180deg, #1b1610 0%, #0c0a07 100%);
+    border-right: 2px solid var(--tome-gold-dim);
+    box-shadow: inset -6px 0 12px rgba(0, 0, 0, 0.5);
+}
+.coal .chapter li.part-title, .light .chapter li.part-title {
+    font-family: var(--tome-heading-font);
+    font-variant: small-caps;
+    letter-spacing: 0.06em;
+    color: #f4c542;
+    border-bottom: 1px solid #5c4a24;
+    margin-top: 1.2em;
+}
+.coal .chapter li a.active, .light .chapter li a.active {
+    text-shadow: 0 0 8px rgba(244, 197, 66, 0.45);
+}
+
+/* The top bar: a stone ledge. */
+.coal #mdbook-menu-bar, .light #mdbook-menu-bar {
+    border-bottom: 1px solid var(--tome-gold-dim);
+}
+
+/* Code, tables and notes as framed panels. */
+.coal pre, .light pre {
+    border: 1px solid var(--tome-gold-dim);
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.coal pre > code.hljs, .coal pre > code { background: #0d0b08; }
+.coal :not(pre) > code, .light :not(pre) > code {
+    border: 1px solid var(--table-border-color);
+    border-radius: 3px;
+}
+.coal :not(pre) > code { background: #221c14; }
+.light :not(pre) > code { background: #eadcbc; }
+.coal table, .light table {
+    border: 1px solid var(--tome-gold-dim);
+}
+.coal table thead th, .light table thead th {
+    font-family: var(--tome-heading-font);
+    color: var(--tome-heading);
+}
+.coal blockquote, .light blockquote {
+    background: var(--tome-panel);
+    border-inline-start: 4px solid var(--tome-gold);
+    border-block: none;
+    border-radius: 0 3px 3px 0;
+}
+.light table thead th { color: #4a2a06; }
+
+/* Links: gold, underlined on hover. */
+.coal .content a:link, .coal .content a:visited { text-decoration: none; }
+.coal .content a:hover { text-decoration: underline; text-shadow: 0 0 6px var(--tome-glow); }
+
+/* Previous/next arrows and the theme menu in gold. */
+.coal .nav-chapters:hover, .light .nav-chapters:hover { color: var(--tome-gold); }
+.coal ::selection { background: rgba(244, 197, 66, 0.35); color: #fff; }
+.light ::selection { background: rgba(160, 114, 28, 0.3); }
+
+/* The PDF button (book/tome.js). */
+.tome-pdf-button {
+    display: inline-block;
+    margin: 0 6px;
+    padding: 0 6px;
+    font-family: var(--tome-heading-font);
+    font-weight: bold;
+    font-size: 1.3rem;
+    line-height: 2.2rem;
+    letter-spacing: 0.05em;
+    color: var(--icons);
+    border: 1px solid var(--icons);
+    border-radius: 3px;
+    text-decoration: none;
+}
+.tome-pdf-button:hover {
+    color: var(--icons-hover);
+    border-color: var(--icons-hover);
+}

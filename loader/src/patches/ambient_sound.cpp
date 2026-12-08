@@ -93,9 +93,9 @@ bool install_ambient_sound(uintptr_t base, const BuildMappings& build, const Var
 
 const char* const kSymbols[] = {"CSound::InitMIDI", "CreateMIDISnd", "CSound.sound", "CSound.midi",
                                 "SoundCategory.ambient", nullptr};
-const char* const k126a[] = {"1.26a", nullptr};
 const Variant kVariants[] = {
-    {k126a, nullptr, "its CSound::InitMIDI still makes the MIDI sound (the bug came with 1.27a)", nullptr},
+    {kMsvc2005Builds, nullptr, "its CSound::InitMIDI still makes the MIDI sound (the bug came with 1.27a)", nullptr},
+    {kMsvc6Builds, nullptr, "its CSound::InitMIDI still makes the MIDI sound (the bug came with 1.27a)", nullptr},
     {nullptr, nullptr, nullptr, nullptr},
 };
 

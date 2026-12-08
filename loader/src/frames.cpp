@@ -8,6 +8,7 @@
 #include "guard.h"
 #include "log.h"
 #include "main_thread.h"
+#include "mappings.h"
 #include "mod_manager.h"
 #include "natives.h"
 #include "overlay.h"
@@ -95,6 +96,10 @@ bool read_image(const void*, uint32_t address, void* out, uint32_t size) {
 
 std::map<std::pair<uintptr_t, std::string>, bool> g_class_cache;
 
+// Builds without RTTI (1.21b and before): each vtable's classes, from the
+// mapping's "is" lists (its own class first). Empty with RTTI.
+std::map<uintptr_t, const std::vector<std::string>*> g_vtable_classes;
+
 // Whether a frame's class is `name` or derives from it. Frames are game
 // objects, so their vtables live in game.dll's image; anything else is no frame.
 bool is_a(void* frame, const char* name) {
@@ -103,16 +108,26 @@ bool is_a(void* frame, const char* name) {
     auto key = std::make_pair(vtable, std::string(name));
     auto it = g_class_cache.find(key);
     if (it != g_class_cache.end()) return it->second;
-    rtti::Memory memory{read_image, nullptr};
-    bool result = rtti::derives_from(memory, static_cast<uint32_t>(vtable), name);
+    bool result = false;
+    if (g_vtable_classes.empty()) {
+        rtti::Memory memory{read_image, nullptr};
+        result = rtti::derives_from(memory, static_cast<uint32_t>(vtable), name);
+    } else if (auto found = g_vtable_classes.find(vtable); found != g_vtable_classes.end()) {
+        for (const std::string& c : *found->second) result = result || c == name;
+    }
     g_class_cache[key] = result;
     return result;
 }
 
 std::string class_of(void* frame) {
     if (!frame) return "null";
+    const uintptr_t vtable = *static_cast<uintptr_t*>(frame);
+    if (!g_vtable_classes.empty()) {
+        auto found = g_vtable_classes.find(vtable);
+        return found != g_vtable_classes.end() ? found->second->front() : "unknown";
+    }
     rtti::Memory memory{read_image, nullptr};
-    std::string name = rtti::class_name(memory, static_cast<uint32_t>(*static_cast<uintptr_t*>(frame)));
+    std::string name = rtti::class_name(memory, static_cast<uint32_t>(vtable));
     return name.empty() ? "unknown" : name;
 }
 
@@ -700,6 +715,11 @@ void init(uintptr_t game_base, const BuildMappings& build, uint32_t main_thread_
     g_main_thread = main_thread_id;
     g_image_begin = game_base;
     g_image_end = game_base + build.data->size_of_image;
+    g_vtable_classes.clear();
+    g_class_cache.clear();
+    for (const mappings::Symbol& s : build.data->symbols) {
+        if (!s.classes.empty()) g_vtable_classes[symbol_base(s, game_base) + s.value] = &s.classes;
+    }
     g_load_toc_files = reinterpret_cast<LoadTocFilesFn>(game_base + ui.load_toc_files);
     g_fdf_table_a = reinterpret_cast<void*>(game_base + ui.fdf_table_a);
     g_fdf_table_b = reinterpret_cast<void*>(game_base + ui.fdf_table_b);
@@ -844,6 +864,10 @@ bool typing() {
     if (!g_ready) return false;
     void* focused = *g_focused_frame;
     return focused && (is_a(focused, "CEditBox") || is_a(focused, "CChatEditBar"));
+}
+
+bool is_text_frame(void* frame) {
+    return is_a(frame, "CTextFrame");
 }
 
 bool set_text(void* frame, const char* text) {

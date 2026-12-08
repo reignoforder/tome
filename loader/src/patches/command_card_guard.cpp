@@ -6,8 +6,9 @@
  * A command button's position (CCommandButtonData.x and .y) comes from game
  * data a map can set (Buttonpos in CommandFunc.txt, its object data), and
  * CCommandCard::PlaceButton indexes the card's 4x3 grid with it unchecked.
- * 1.26a stores any value, so a bad position reads outside the grid and
- * crashes. 1.27a made the setters drop a coordinate outside the grid, which
+ * 1.26a and 1.27a (and the builds before them) store any value, so a bad
+ * position reads outside the grid and crashes. 1.27b made the setters drop a
+ * coordinate outside the grid, which
  * also drops the two positions maps use to hide a button, (0, -11) and
  * (INT_MIN, INT_MIN): on 1.27b such a button shows up.
  *
@@ -266,9 +267,11 @@ const char* const kSetterSymbols[] = {"CCommandCard::AddButton.pos_check",
                                       "CGameUI::SetCommandButtonPos.pos_check_button",
                                       "CGameUI::SetCommandButtonPos.pos_check_data", nullptr};
 const char* const kReserve[] = {"CCommandCard::PlaceButton", nullptr};
-const char* const k126a[] = {"1.26a", nullptr};
+const char* const k127a[] = {"1.27a", nullptr};
 const Variant kVariants[] = {
-    {k126a, nullptr, nullptr, &kKeep},  // its setters keep any value
+    {kMsvc6Builds, nullptr, nullptr, &kKeep},     // their setters keep any value
+    {kMsvc2005Builds, nullptr, nullptr, &kKeep},  // as do these
+    {k127a, nullptr, nullptr, &kKeep},            // as 1.26a's (the check came with 1.27b)
     {nullptr, kSetterSymbols, nullptr, &kRewrite},
 };
 

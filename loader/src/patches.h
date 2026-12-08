@@ -27,6 +27,16 @@
 
 namespace tome::patches {
 
+// The builds compiled like 1.26a (MSVC 2005, msvcr80.dll: 1.22a to 1.26a).
+// Their code differs from 1.27a's and 1.27b's (MSVC 2013) in the same ways,
+// so a patch's variant for 1.26a is for all of them: its install still
+// checks the bytes it changes on each one.
+extern const char* const kMsvc2005Builds[];
+
+// The builds before them (MSVC 6, msvcrt.dll, no RTTI: 1.11 to 1.21b),
+// whose game.dll imports much of the engine from War3.exe.
+extern const char* const kMsvc6Builds[];
+
 // One way of applying a patch, for some builds.
 struct Variant {
     // NULL-terminated build names (mappings/<build>.json "name") it's for,
@@ -109,6 +119,9 @@ enum class State {
 struct Outcome {
     State state = State::NotInstalled;
     std::string reason;  // why it's skipped, off or failed; what install said if applied
+    // Skipped because the patch isn't for this build: its bug isn't in this
+    // build's code, so the game already behaves as the patch makes it.
+    bool not_for_build = false;
 };
 
 // Patch `name`'s outcome (NotInstalled for a name no patch has). Written

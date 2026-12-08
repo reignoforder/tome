@@ -69,6 +69,7 @@
 #include "hooks.h"
 #include "log.h"
 #include "main_thread.h"
+#include "mappings.h"
 #include "patch.h"
 #include "natives.h"
 #include "tome/tome.h"
@@ -133,14 +134,18 @@ float ui_width() {
 // The width the six conversions read: their x operands point here instead
 // of at the game's 0.8 (DDCWidth, which other code reads too), so they run
 // as the game's code with no hook. A float on 1.27b, a double on 1.26a
-// (x87 code: fmul/fdiv QWORD). Set on the main thread whenever ui_width()
-// may change: a new screen (the setting), the window's size.
+// (x87 code: fmul/fdiv QWORD). 1.21b's conversions (War3.exe's) multiply by
+// 1/0.8 (DDCWidthInverse) where later builds divide by 0.8: those operands
+// point at the inverse. Set on the main thread whenever ui_width() may
+// change: a new screen (the setting), the window's size.
 float g_conversion_width = widescreen::kBaseWidth;
 double g_conversion_width_double = widescreen::kBaseWidth;
+float g_conversion_width_inverse = 1.0f / widescreen::kBaseWidth;
 
 void refresh_width() {
     g_conversion_width = ui_width();
     g_conversion_width_double = g_conversion_width;
+    g_conversion_width_inverse = 1.0f / g_conversion_width;
 }
 
 // --- the game UI laid out again -------------------------------------------------------
@@ -1122,47 +1127,73 @@ const char* const kUiSymbols[] = {
     "CSimpleFrame.vtable.Show",
 };
 
-// The six conversions' x operands (each reads DDCWidth once or twice),
-// pointed at g_conversion_width, or its double for a double DDCWidth.
-// Checks them all before changing any; false with the reason in `error`. A
-// mod's hook on one still works: the operands are "??" in their mapped
-// bytes, and a trampoline made later copies them as they are now.
+// Where a data symbol is now (War3.exe's before 1.22a); 0 if not mapped.
+uintptr_t data_address(uintptr_t base, const BuildMappings& build, const char* name) {
+    const mappings::Symbol* sym = build.data->find(name);
+    if (!sym) return 0;
+    const uintptr_t module = symbol_base(*sym, base);
+    return module ? module + sym->value : 0;
+}
+
+// The six conversions' x operands (each reads DDCWidth, or on 1.21b
+// DDCWidthInverse, once or twice), pointed at g_conversion_width, its
+// double for a double DDCWidth, or g_conversion_width_inverse. Checks them
+// all before changing any; false with the reason in `error`. A mod's hook
+// on one still works: the operands are "??" in their mapped bytes, and a
+// trampoline made later copies them as they are now.
 bool point_conversions(uintptr_t base, const BuildMappings& build, std::string& error) {
-    const uintptr_t constant = base + build.widescreen.ddc_width;
-    // 0.8f as a float or widened to a double, compared as bits (no x87
-    // excess precision).
+    const uintptr_t constant = data_address(base, build, "DDCWidth");
+    const uintptr_t inverse = data_address(base, build, "DDCWidthInverse");  // 1.21b only
+    // 0.8f as a float or widened to a double, and 1/0.8 as a float, compared
+    // as bits (no x87 excess precision).
     constexpr uint32_t kFloatBits = 0x3F4CCCCD;
     constexpr uint64_t kDoubleBits = 0x3FE99999A0000000ull;  // (double)0.8f, as 1.26a stores it
+    constexpr uint32_t kInverseBits = 0x3FA00000;            // 1.25f
     const void* ours = nullptr;
-    if (readable(constant, sizeof(uint64_t)) && field<uint64_t>(reinterpret_cast<const void*>(constant), 0) == kDoubleBits) {
+    if (constant && readable(constant, sizeof(uint64_t)) &&
+        field<uint64_t>(reinterpret_cast<const void*>(constant), 0) == kDoubleBits) {
         ours = &g_conversion_width_double;
-    } else if (readable(constant, sizeof(uint32_t)) &&
+    } else if (constant && readable(constant, sizeof(uint32_t)) &&
                field<uint32_t>(reinterpret_cast<const void*>(constant), 0) == kFloatBits) {
         ours = &g_conversion_width;
     } else {
         error = "DDCWidth isn't 0.8 (a float or a double)";
         return false;
     }
+    if (build.data->find("DDCWidthInverse") &&
+        (!inverse || !readable(inverse, sizeof(uint32_t)) ||
+         field<uint32_t>(reinterpret_cast<const void*>(inverse), 0) != kInverseBits)) {
+        error = "DDCWidthInverse isn't 1.25";
+        return false;
+    }
     constexpr size_t kMaxBody = 0x60;  // the longest, 1.27b's Rect forms, are 0x47 bytes
     const char* const conversions[] = {"DDCToNDCRect", "NDCToDDCRect",  "DDCToNDC",
                                        "NDCToDDC",     "DDCToNDCWidth", "NDCToDDCWidth"};
-    std::vector<uintptr_t> sites;
+    struct Site {
+        uintptr_t at;
+        uintptr_t was;
+        const void* now;
+    };
+    std::vector<Site> sites;
     for (const char* name : conversions) {
         const mappings::Symbol* sym = build.data->find(name);
-        const uintptr_t code = base + sym->value;
-        std::vector<size_t> at;
-        if (!readable(code, kMaxBody) ||
-            !widescreen::constant_operands(reinterpret_cast<const uint8_t*>(code), kMaxBody,
-                                           static_cast<uint32_t>(constant), at) ||
-            at.empty() || at.size() > 2) {
-            error = std::string(name) + ": not the code it maps (" + std::to_string(at.size()) +
+        const uintptr_t module = symbol_base(*sym, base);
+        const uintptr_t code = module + sym->value;
+        std::vector<size_t> at, at_inverse;
+        const auto* bytes = reinterpret_cast<const uint8_t*>(code);
+        if (!module || !readable(code, kMaxBody) ||
+            !widescreen::constant_operands(bytes, kMaxBody, static_cast<uint32_t>(constant), at) ||
+            (inverse && !widescreen::constant_operands(bytes, kMaxBody, static_cast<uint32_t>(inverse), at_inverse)) ||
+            at.size() + at_inverse.size() == 0 || at.size() + at_inverse.size() > 2) {
+            error = std::string(name) + ": not the code it maps (" + std::to_string(at.size() + at_inverse.size()) +
                     " operands read DDCWidth, expected 1 or 2)";
             return false;
         }
-        for (size_t offset : at) sites.push_back(code + offset);
+        for (size_t offset : at) sites.push_back({code + offset, constant, ours});
+        for (size_t offset : at_inverse) sites.push_back({code + offset, inverse, &g_conversion_width_inverse});
     }
-    for (uintptr_t site : sites) {
-        if (!patch_pointer(site, constant, ours, error)) return false;
+    for (const Site& site : sites) {
+        if (!patch_pointer(site.at, site.was, site.now, error)) return false;
     }
     return true;
 }

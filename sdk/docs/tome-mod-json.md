@@ -84,9 +84,10 @@ older Tome.
   - partial versions: `1.2` is 1.2.x;
   - alternatives joined with `||`.
 - **Game builds** are the game's four-part file version (`1.27.1.7085`) or
-  its common name. Known names: `1.24e`, `1.26a`, `1.27a` and `1.27b`. A
-  range can use `*`, comparators, partial versions (`1.27` is 1.27.x.x) and
-  `||`. Tome runs on 1.27b today.
+  its common name. Known names: `1.21a`, `1.21b`, `1.22a`, `1.23a`,
+  `1.24a` to `1.24e`, `1.25b`, `1.26a`, `1.27a` and `1.27b`. A range can
+  use `*`, comparators, partial versions (`1.27` is 1.27.x.x) and `||`.
+  Tome runs on 1.21b to 1.27b today.
 
 ### Mappings: hooking functions Tome doesn't map
 
@@ -124,6 +125,10 @@ Tome's repository; `docs/architecture.md`, "Mapping database"):
   was checked. The `bytes` must cover whole instructions past the first 5
   bytes, since those are what a hook moves. A function may also have a
   `size`, its length in bytes (optional).
+- Before 1.22a much of the engine is War3.exe's code, not game.dll's. A
+  function, data or import symbol there has `"module": "war3.exe"`, its
+  `rva` counting from War3.exe (always at `0x400000`); Tome checks its
+  `bytes` (an import: its slot) against War3.exe.
 - No file for the running build means the mod maps nothing there; list
   what it can't do without in `requires` so Tome says so instead of loading
   it. A file with an error stops the mod from loading, and the Details page

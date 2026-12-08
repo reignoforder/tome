@@ -14,7 +14,8 @@
  * overruns corrupt the heap silently.
  *
  * Fix: the check's conditional jump (JassScanner::nextToken.overflow_check,
- * `cmp [reg+0x1C], 0; jne exit`) becomes a plain jump to the same exit, the
+ * `cmp [reg+0x1C], 0; jne exit`, on 1.21b `mov eax, [esi+0x1C]; test eax,
+ * eax; jne exit`) becomes a plain jump to the same exit, the
  * scanner's own error path: a token that fills the buffers ends the compile
  * as a syntax error does, before anything is written past them. The jump's
  * target is read from the instruction and checked to be that exit (return
@@ -49,16 +50,19 @@ constexpr uint32_t kTokenTooLong = 0xFFFFFFFEu;  // nextToken's -2
 
 // The check and its exit as each build compiled them.
 struct Check {
-    uint8_t cmp[4];        // cmp dword [reg+0x1C], 0
+    uint8_t test[5];       // what reads the flag at [reg+0x1C], before the jne
+    size_t test_size;
     const uint8_t* exit;   // the first bytes at the jne's target
     size_t exit_size;
 };
 // 1.27b: cmp [edi+0x1C], 0; the exit pops edi and esi, then mov eax, -2.
 const uint8_t kExit127b[] = {0x5f, 0x5e, 0xb8, 0xfe, 0xff, 0xff, 0xff};
-const Check kCheck127b = {{0x83, 0x7f, 0x1c, 0x00}, kExit127b, sizeof kExit127b};
+const Check kCheck127b = {{0x83, 0x7f, 0x1c, 0x00}, 4, kExit127b, sizeof kExit127b};
 // 1.26a: cmp [esi+0x1C], 0; the exit pops edi, esi and ebp, then mov eax, -2.
 const uint8_t kExit126a[] = {0x5f, 0x5e, 0x5d, 0xb8, 0xfe, 0xff, 0xff, 0xff};
-const Check kCheck126a = {{0x83, 0x7e, 0x1c, 0x00}, kExit126a, sizeof kExit126a};
+const Check kCheck126a = {{0x83, 0x7e, 0x1c, 0x00}, 4, kExit126a, sizeof kExit126a};
+// 1.21b (MSVC 6): mov eax, [esi+0x1C]; test eax, eax; the exit is 1.27b's.
+const Check kCheck121b = {{0x8b, 0x46, 0x1c, 0x85, 0xc0}, 5, kExit127b, sizeof kExit127b};
 
 uint32_t g_capacity_offset = 0;
 uint32_t g_root_offset = 0;
@@ -86,22 +90,24 @@ bool install_jass_token_guard(uintptr_t base, const BuildMappings& build, const 
     const Check& check = *static_cast<const Check*>(variant.params);
     g_capacity_offset = build.scanner.capacity_offset;
     g_root_offset = build.scanner.root_offset;
-    // cmp [reg+0x1C], 0 (4 bytes), jne rel32 (0f 85, 6 bytes).
+    // The flag's test (4 or 5 bytes), then jne rel32 (0f 85, 6 bytes).
     const uintptr_t site = base + build.scanner.overflow_check;
-    constexpr size_t kSize = 10;
-    if (!readable(site, kSize)) {
+    const size_t size = check.test_size + 6;
+    constexpr size_t kMaxSize = sizeof check.test + 6;
+    if (!readable(site, size)) {
         report = "the length check isn't readable";
         return false;
     }
-    uint8_t expected[kSize];
-    std::memcpy(expected, reinterpret_cast<const void*>(site), kSize);
-    if (std::memcmp(expected, check.cmp, sizeof check.cmp) != 0 || expected[4] != 0x0f || expected[5] != 0x85) {
+    uint8_t expected[kMaxSize];
+    std::memcpy(expected, reinterpret_cast<const void*>(site), size);
+    const uint8_t* jne = expected + check.test_size;
+    if (std::memcmp(expected, check.test, check.test_size) != 0 || jne[0] != 0x0f || jne[1] != 0x85) {
         report = "the length check isn't as expected";
         return false;
     }
     int32_t rel = 0;
-    std::memcpy(&rel, expected + 6, sizeof rel);
-    const uintptr_t exit = site + kSize + static_cast<intptr_t>(rel);
+    std::memcpy(&rel, jne + 2, sizeof rel);
+    const uintptr_t exit = site + size + static_cast<intptr_t>(rel);
     if (!readable(exit, check.exit_size) || std::memcmp(reinterpret_cast<const void*>(exit), check.exit, check.exit_size) != 0) {
         report = "the length check's exit isn't nextToken's return -2";
         return false;
@@ -135,12 +141,12 @@ bool install_jass_token_guard(uintptr_t base, const BuildMappings& build, const 
     after.fn = on_next_token;
     hooks::add(token, after);
     // jmp rel32 to the same exit, then NOPs over the rest of the check.
-    uint8_t replacement[kSize];
-    std::memset(replacement, 0x90, kSize);
+    uint8_t replacement[kMaxSize];
+    std::memset(replacement, 0x90, size);
     replacement[0] = 0xe9;
     const int32_t jmp_rel = static_cast<int32_t>(exit - (site + 5));
     std::memcpy(replacement + 1, &jmp_rel, sizeof jmp_rel);
-    if (!patch_bytes(site, expected, replacement, kSize, error)) {
+    if (!patch_bytes(site, expected, replacement, size, error)) {
         // Not in force (the write itself failed): the handlers come off
         // again rather than stay behind a failed patch.
         hooks::remove(parse, nullptr, TOME_HOOK_BEFORE, on_parse, nullptr);
@@ -155,9 +161,9 @@ bool install_jass_token_guard(uintptr_t base, const BuildMappings& build, const 
 const char* const kSymbols[] = {"JassScanner::nextToken", "JassScanner::nextToken.overflow_check",
                                 "JassScanner.capacity", "JassParser::parse", "JassParser.root", nullptr};
 const char* const kReserve[] = {"JassScanner::nextToken", "JassParser::parse", nullptr};
-const char* const k126a[] = {"1.26a", nullptr};
 const Variant kVariants[] = {
-    {k126a, nullptr, nullptr, &kCheck126a},
+    {kMsvc2005Builds, nullptr, nullptr, &kCheck126a},
+    {kMsvc6Builds, nullptr, nullptr, &kCheck121b},
     {nullptr, nullptr, nullptr, &kCheck127b},
 };
 

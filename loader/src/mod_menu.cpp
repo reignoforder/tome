@@ -3,6 +3,7 @@
 
 #include "core/frames.h"
 #include "core/hash.h"
+#include "core/i18n.h"
 #include "core/main_menu_fdf.h"
 #include "core/widescreen.h"
 #include "core/mod_menu_model.h"
@@ -22,6 +23,7 @@
 #include "popups.h"
 #include "restart.h"
 #include "tome_settings.h"
+#include "ui_font.h"
 #include "update_check.h"
 
 #include <windows.h>
@@ -81,9 +83,10 @@ struct Panel {
     // Icon frames made on this screen, as (definition, context); new screens start empty.
     std::vector<std::pair<std::string, int>> icons;
     std::string shown;  // the page last logged ("list", "settings hello", ...)
+    std::string font;   // the font file its text frames were given (ui_font::current)
 };
-Panel g_glue{MenuStyle::Glue, false, {}, {}, {}};
-Panel g_esc{MenuStyle::Esc, false, {}, {}, {}};
+Panel g_glue{MenuStyle::Glue, false, {}, {}, {}, {}};
+Panel g_esc{MenuStyle::Esc, false, {}, {}, {}, {}};
 
 void* g_esc_menu = nullptr;  // the CEscMenuMainPanel from the last Setup
 bool g_esc_opening = false;  // Tome's own SetPanel(help) call is running
@@ -252,16 +255,40 @@ void log_page(Panel& p) {
     TOME_INFO("Mod menu page: %s", shown.c_str());
 }
 
+// After a change of language: gives the panel's text frames the font for
+// the new one (ui_font.h), at their own sizes. Text boxes keep theirs.
+void update_font(Panel& p) {
+    const std::string font = ui_font::current();
+    if (font.empty() || font == p.font) return;
+    const MenuStyle style = p.style;
+    std::vector<std::string> names = {style == MenuStyle::Glue ? "TomeModsButtonText" : "TomeEscModsButtonText",
+                                      ui::menu_frame(style, "Title"), ui::menu_frame(style, "Summary"),
+                                      ui::menu_frame(style, "Body")};
+    for (int row = 0; row < ui::menu_rows(style); ++row) {
+        for (const char* part : {"Name", "Info", "SmallText", "ButtonText"}) {
+            names.push_back(ui::menu_row_frame(style, row, part));
+        }
+    }
+    for (int i = 0; i < menu::kFooterButtons; ++i) names.push_back(ui::menu_footer_frame(style, i, true));
+    int changed = 0;
+    for (const std::string& name : names) changed += ui_font::set_font(frame(name), font) ? 1 : 0;
+    TOME_INFO("Mod menu: %d text frames now in %s", changed, font.c_str());
+    p.font = font;
+}
+
 // Fills the panel's frames from the current page.
 void render(Panel& p) {
     const MenuStyle style = p.style;
     if (!frame(ui::menu_frame(style, "Panel"))) return;
+    update_font(p);
     const int rows = ui::menu_rows(style);
     menu::Data data = gather();
     menu::clamp(p.state, data, rows);
     log_page(p);  // after clamp: the page it shows (a mod without settings shows its details)
     menu::View view = menu::build(p.state, data, rows);
 
+    // The menu's own button too: the language may have changed (Tome > Settings).
+    set_text(style == MenuStyle::Glue ? "TomeModsButtonText" : "TomeEscModsButtonText", i18n::tr("Mods"));
     set_text(ui::menu_frame(style, "Title"), view.title);
     set_text(ui::menu_frame(style, "Summary"), view.summary);
     bool body = view.rows.empty();
@@ -500,8 +527,14 @@ void TOME_CALL after_esc_setup(tome_mod*, tome_hook_call* call, void*) {
     }
     const std::string panel_name = ui::menu_frame(MenuStyle::Esc, "Panel");
     // Two frames with one name crash the game, so never create one twice.
-    if (!frame(ui::kEscModsButtonFrame)) frames::create(ui::kEscModsButtonFrame, inside, 0, 0);
-    if (!frame(panel_name)) frames::create(panel_name.c_str(), menu, 0, 0);
+    {
+        ui_font::Scope tome_frames;
+        if (!frame(ui::kEscModsButtonFrame)) frames::create(ui::kEscModsButtonFrame, inside, 0, 0);
+        if (!frame(panel_name)) {
+            frames::create(panel_name.c_str(), menu, 0, 0);
+            g_esc.font = ui_font::current();
+        }
+    }
     if (!frame(ui::kEscModsButtonFrame) || !frame(panel_name)) {
         TOME_WARN("Mod menu: couldn't create the Esc menu's frames");
         return;
@@ -521,6 +554,7 @@ void TOME_CALL after_esc_setup(tome_mod*, tome_hook_call* call, void*) {
     // End Game hung under Options' center: keep it centered, as far below.
     set_point("EndGameButton", kTop, "LoadGameButton", kBottom, 0.0f, -(0.002f + 0.035f + 0.039f));
 
+    set_text("TomeEscModsButtonText", i18n::tr("Mods"));
     frames::on_click(frame(ui::kEscModsButtonFrame), ui::kEscModsButtonFrame, 0, open_esc_panel);
     bind_panel(g_esc);
     TOME_INFO("Esc menu set up; Mods button added");
@@ -654,13 +688,18 @@ void add_mod_menu(void* menu) {
         return;
     }
     // The menu owns its children; Tome's frames go away with it.
-    frames::create(ui::kModsButtonFrame, layer, 0, 0);
-    frames::create(ui::menu_frame(MenuStyle::Glue, "Panel").c_str(), layer, 0, 0);
+    {
+        ui_font::Scope tome_frames;
+        frames::create(ui::kModsButtonFrame, layer, 0, 0);
+        frames::create(ui::menu_frame(MenuStyle::Glue, "Panel").c_str(), layer, 0, 0);
+    }
+    g_glue.font = ui_font::current();
     if (!frame("TomeModsButton")) {
         TOME_WARN("Mod menu: couldn't create Tome's frames");
         return;
     }
     TOME_INFO("Main menu set up; Mods button added (thread %lu)", GetCurrentThreadId());
+    set_text("TomeModsButtonText", i18n::tr("Mods"));
     g_bind_control(menu, "TomeModsButton", kCmdOpen, 1);
     bind_panel(g_glue);
     show("TomeModsPanel", false);

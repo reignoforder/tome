@@ -80,8 +80,57 @@ for data in [b"", b"a", b"hello hello hello hello hello", bytes(range(256)) * 4,
         c = zlib.compressobj(level, zlib.DEFLATED, -15)
         add("inflate", len(data).to_bytes(2, "little") + c.compress(data) + c.flush())
 
+
+
+# Fonts (core/font_coverage.*): a cmap with a format 4 subtable (by delta and
+# through the glyph array) and a format 12 one, and one with format 4 only.
+def sfnt(tables):
+    head = struct.pack(">IHHHH", 0x00010000, len(tables), 0, 0, 0)
+    body = b""
+    for tag, data in tables:
+        head += tag + struct.pack(">III", 0, 12 + 16 * len(tables) + len(body), len(data))
+        body += data
+    return head + body
+
+
+def cmap4(segments):  # (start, end, delta, glyphs or None)
+    n = len(segments)
+    ends = starts = deltas = offsets = glyphs = b""
+    before = 0
+    for i, (start, end, delta, gl) in enumerate(segments):
+        ends += struct.pack(">H", end)
+        starts += struct.pack(">H", start)
+        deltas += struct.pack(">H", delta & 0xFFFF)
+        offsets += struct.pack(">H", 2 * (n - i) + 2 * before if gl else 0)
+        for g in gl or []:
+            glyphs += struct.pack(">H", g)
+        before += len(gl or [])
+    body = struct.pack(">HHHH", 2 * n, 0, 0, 0) + ends + b"\0\0" + starts + deltas + offsets + glyphs
+    return struct.pack(">HHH", 4, 6 + len(body), 0) + body
+
+
+def cmap12(groups):
+    body = b"".join(struct.pack(">III", *g) for g in groups)
+    return struct.pack(">HHIII", 12, 0, 16 + len(body), 0, len(groups)) + body
+
+
+def cmap(subtables):
+    head = struct.pack(">HH", 0, len(subtables))
+    body = b""
+    for platform, encoding, data in subtables:
+        head += struct.pack(">HHI", platform, encoding, 4 + 8 * len(subtables) + len(body))
+        body += data
+    return head + body
+
+
+f4 = cmap4([(0x41, 0x5A, -0x40, None), (0x410, 0x44F, 0, list(range(30, 94))), (0xFFFF, 0xFFFF, 1, None)])
+maxp = struct.pack(">IH", 0x00005000, 200)
+add("font", sfnt([(b"cmap", cmap([(3, 1, f4), (3, 10, cmap12([(0x20, 0x7E, 1), (0x4E00, 0x4E10, 100)]))])), (b"maxp", maxp)]))
+add("font", sfnt([(b"maxp", maxp), (b"cmap", cmap([(0, 3, f4)]))]))
+
 for path in sorted(glob.glob(os.path.join(ROOT, "sdk/examples/*/*.json")) +
-                   glob.glob(os.path.join(ROOT, "tests/e2e/mods/*/tome.mod.json"))):
+                   glob.glob(os.path.join(ROOT, "tests/e2e/mods/*/tome.mod.json")) +
+                   glob.glob(os.path.join(ROOT, "lang/*.json"))):
     add("json", open(path, "rb").read())
 add("json", '{"a": [1, 2.5e3, -0, true, false, null, "\\u00e9\\n"], "b": {}}')
 # A mod's own mapping file (tome.mod.json "mappings").
@@ -89,6 +138,11 @@ add("json", '{"schema": 2, "name": "1.27b", "symbols": {'
             '"CUnit::Foo": {"kind": "function", "rva": "0x100", "conv": "thiscall", "sig": "int(void* this)", '
             '"bytes": "55 8b ec ?? 83"}, "Foo.size": {"kind": "offset", "value": 8}, '
             '"Foo.call": {"kind": "call", "rva": "0x200", "target": "CUnit::Foo"}}}')
+# Builds without RTTI (vtables' classes) and symbols in War3.exe (before 1.22a).
+add("json", '{"schema": 2, "name": "1.21b", "symbols": {'
+            '"CMainMenu.vtable": {"kind": "data", "rva": "0x300", "is": ["CMainMenu", "CFrame"]}, '
+            '"UITimer::Fire": {"kind": "function", "rva": "0x410d0", "conv": "fastcall", '
+            '"sig": "int(void* a, void* b)", "module": "war3.exe", "bytes": "8b 42 18 a3"}}}')
 
 add("jass", "globals\nunit G\nendglobals\nfunction f takes nothing returns nothing\n"
             "    local integer G\n    set G = 1\nendfunction\n")

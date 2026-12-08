@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # libFuzzer targets for the core parsers that read untrusted bytes (lobby
 # chat lines, packages, tome.mod.json, map scripts and paths, the update
-# check's reply). Host build with clang, separate from the mingw build:
+# check's reply, fonts). Host build with clang, separate from the mingw build:
 #   cmake -S fuzz -B build-fuzz -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 #   cmake --build build-fuzz && build-fuzz/fuzz_handshake fuzz/corpus/handshake
 # tools/fuzz.sh builds and runs them all.
@@ -24,8 +24,10 @@ add_library(fuzz_core STATIC
     ${CORE}/chat.cpp
     ${CORE}/desync.cpp
     ${CORE}/edition.cpp
+    ${CORE}/font_coverage.cpp
     ${CORE}/frames.cpp
     ${CORE}/handshake.cpp
+    ${CORE}/i18n.cpp
     ${CORE}/jass.cpp
     ${CORE}/json.cpp
     ${CORE}/keys.cpp
@@ -57,7 +59,7 @@ target_include_directories(fuzz_core PUBLIC ${ROOT}/loader/src ${ROOT}/sdk/inclu
 target_compile_options(fuzz_core PUBLIC -g -O1 -fno-exceptions -fno-rtti ${SANITIZERS} -fsanitize=fuzzer-no-link)
 target_link_options(fuzz_core PUBLIC ${SANITIZERS})
 
-foreach(name handshake netmsg lobbymsg desync chat zip inflate json jass paths blp signature update wasm_abi wasm_layout wasm_hooks)
+foreach(name handshake netmsg lobbymsg desync chat zip inflate json jass paths blp font signature update wasm_abi wasm_layout wasm_hooks)
     add_executable(fuzz_${name} fuzz_${name}.cpp)
     target_link_libraries(fuzz_${name} PRIVATE fuzz_core)
     target_compile_options(fuzz_${name} PRIVATE -fsanitize=fuzzer)

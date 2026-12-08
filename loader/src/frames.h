@@ -45,6 +45,7 @@ bool rect(void* frame, float out[4]);
 void* create(const char* definition, void* parent, int priority, int context);
 bool set_point(void* frame, int point, void* relative, int relative_point, float x, float y);
 bool set_text(void* frame, const char* text);  // false unless it's a text frame
+bool is_text_frame(void* frame);  // a CTextFrame (or a class derived from it)
 bool set_width(void* frame, float width);
 void set_visible(void* frame, bool visible);
 bool set_animation(void* sprite, const int* tags, int count);  // false unless it's a sprite frame

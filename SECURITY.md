@@ -57,7 +57,7 @@ build provenance attestations) and signed offline by the maintainer
 (`SHA256SUMS.sig`, keys in `loader/release-keys.txt`). Tome's update check
 only announces a release with a valid signature, and a published release
 without one goes back to draft. How to check a download yourself:
-[`docs/releasing.md`](docs/releasing.md). Worth reporting: a way to make
+[`docs/releasing.md`](https://github.com/reignoforder/tome/blob/main/docs/releasing.md). Worth reporting: a way to make
 Tome announce a release that isn't signed with a release key, or make
 Update Now install anything but the signed zip's `tome.mix` and Tome's own
 texts.

@@ -32,6 +32,8 @@ def relocated_rvas(pe):
     opt = nt + 24
     reloc_rva, reloc_size = struct.unpack_from("<II", d, opt + 96 + 5 * 8)
     out = set()
+    if not reloc_rva or not reloc_size:  # stripped (War3.exe): never relocated
+        return out
     pos = pe.va_to_offset(pe.image_base + reloc_rva)
     end = pos + reloc_size
     while pos < end:
@@ -94,21 +96,38 @@ def main():
     path = args[1]
     text = open(path, encoding="utf-8").read()
     symbols = json.loads(text)["symbols"]
-    relocs = relocated_rvas(pe)
 
     def rva_of(sym):
         return int(sym["rva"], 16) if isinstance(sym["rva"], str) else sym["rva"]
 
-    starts = sorted(rva_of(s) for s in symbols.values() if s["kind"] == "function")
+    # A symbol's "module" (War3.exe before 1.22a) is a file next to game.dll.
+    images = {}
+
+    def image(module):
+        if module not in images:
+            file = args[0]
+            if module:
+                folder = os.path.dirname(args[0]) or "."
+                file = next((os.path.join(folder, f) for f in os.listdir(folder) if f.lower() == module), None)
+                if file is None:
+                    sys.exit(f"{module} isn't next to {args[0]}")
+            p = pe if not module else PE(file)
+            # Without relocations (War3.exe) a module always loads at its base.
+            starts = sorted(rva_of(s) for s in symbols.values()
+                            if s["kind"] == "function" and s.get("module", "") == module)
+            images[module] = (p, relocated_rvas(p), starts)
+        return images[module]
+
     status = 0
     for name, sym in symbols.items():
         if sym["kind"] != "function":
             continue
         rva = rva_of(sym)
+        pe_, relocs, starts = image(sym.get("module", ""))
         nxt = bisect.bisect_right(starts, rva)  # the next mapped function
-        pattern = signature(pe, relocs, rva, starts[nxt] - rva if nxt < len(starts) else MAX_LEN)
+        pattern = signature(pe_, relocs, rva, starts[nxt] - rva if nxt < len(starts) else MAX_LEN)
         sig = fmt(pattern)
-        unique = count_in_section(pe, rva, pattern) == 1
+        unique = count_in_section(pe_, rva, pattern) == 1
         old = sym.get("bytes")
         state = "ok" if old == sig else ("new" if old is None else "CHANGED")
         if old is not None and old != sig:

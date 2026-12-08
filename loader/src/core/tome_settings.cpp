@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/tome_settings.h"
 
+#include "core/i18n.h"
+
 namespace tome::tome_settings {
 namespace {
 
@@ -69,16 +71,50 @@ settings::Schema with_patches(const settings::Schema& base, const std::vector<Pa
         if (base.find(p.name)) continue;
         settings::Setting s;
         s.key = patch_key(p.name);
-        s.title = "Patch: " + std::string(p.name);
+        s.title = i18n::tr("Patch: {0}", {p.name});
         std::string summary(p.summary);
         if (!summary.empty() && summary[0] >= 'a' && summary[0] <= 'z') {
             summary[0] = static_cast<char>(summary[0] - 'a' + 'A');
         }
-        s.description = (p.now.empty() ? "" : p.now + " ") + summary +
-                        ". A fix built into Tome; turned off, it isn't applied from the next start.";
+        s.description = (p.now.empty() ? "" : p.now + " ") + summary + ". " +
+                        i18n::tr("A fix built into Tome; turned off, it isn't applied from the next start.");
         s.type = settings::Type::Bool;
         s.fallback = json::Value::boolean(true);
         out.settings.push_back(std::move(s));
+    }
+    return out;
+}
+
+settings::Schema with_language(const settings::Schema& base, const std::vector<settings::Choice>& languages,
+                               const std::string& automatic) {
+    settings::Schema out;
+    settings::Setting s;
+    s.key = kLanguage;
+    // Readable whatever the language: "Sprache (Language)".
+    s.title = i18n::tr("Language");
+    if (s.title != "Language") s.title += " (Language)";
+    s.description = i18n::tr("The language of Tome's menus. Automatic follows Windows' display language. Mods and "
+                             "the game keep their own.");
+    s.type = settings::Type::String;
+    s.choices.push_back(
+        {kLanguageAuto, automatic.empty() ? i18n::tr("Automatic") : i18n::tr("Automatic ({0})", {automatic})});
+    for (const settings::Choice& c : languages) s.choices.push_back(c);
+    s.fallback = json::Value::string(kLanguageAuto);
+    out.settings.push_back(std::move(s));
+    for (const settings::Setting& other : base.settings) {
+        if (other.key != kLanguage) out.settings.push_back(other);
+    }
+    return out;
+}
+
+settings::Schema translated(const settings::Schema& schema) {
+    settings::Schema out = schema;
+    for (settings::Setting& s : out.settings) {
+        // Built translated: with_language, with_patches.
+        if (s.key == kLanguage || s.key.rfind(kPatchPrefix, 0) == 0) continue;
+        s.title = i18n::tr(s.title);
+        s.description = i18n::tr(s.description);
+        for (settings::Choice& c : s.choices) c.title = i18n::tr(c.title);
     }
     return out;
 }

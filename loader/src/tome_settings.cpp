@@ -2,9 +2,12 @@
 #include "tome_settings.h"
 
 #include "core/command_line.h"
+#include "core/i18n.h"
 #include "core/tome_settings.h"
+#include "language.h"
 #include "log.h"
 #include "patches.h"
+#include "ui_font.h"
 #include "unwind.h"
 
 #include <atomic>
@@ -25,8 +28,9 @@ std::vector<std::string> g_no_patch;  // the -tomenopatch values, by load
 std::string g_error;  // why the file load read was invalid, or ""
 
 // Call with g_lock held exclusively. Logs what's wrong in the file only
-// when `warn` (at startup): a later set() would repeat it.
-void refresh(bool warn) {
+// when `warn` (at startup): a later set() would repeat it. `log_language`:
+// logs a change of language (not in DllMain).
+void refresh(bool warn, bool log_language) {
     std::vector<std::string> warnings;
     g_values = settings::load_values(schema_with_patches(), g_stored, warnings);
     if (warn) {
@@ -35,6 +39,8 @@ void refresh(bool warn) {
     g_widescreen = get_bool(g_values, kWidescreen);
     g_update_check = get_bool(g_values, kUpdateCheck);
     g_update_install = get_bool(g_values, kUpdateInstall);
+    const json::Value* language = g_values.find(kLanguage);
+    language::apply(language && language->is_string() ? language->as_string() : kLanguageAuto, log_language);
 }
 
 // Reads the file (none without `paths`) and the option, with g_lock held
@@ -62,7 +68,7 @@ void read_locked(const Paths* paths, std::string& error) {
 void load(const Paths* paths) {
     ExclusiveLock hold(g_lock);
     read_locked(paths, g_error);
-    refresh(false);
+    refresh(false, false);
 }
 
 void init() {
@@ -70,7 +76,7 @@ void init() {
     // What load read (the patches were installed with it), not the file
     // again: it may have changed since.
     if (!g_error.empty()) TOME_WARN("tome/settings.json is invalid (%s); using the defaults", g_error.c_str());
-    refresh(true);
+    refresh(true, false);
     g_harden_heap_at_start = get_bool(g_values, kHardenHeap);
     TOME_INFO("Tome settings: widescreen %s, update check %s, automatic install %s, stop on memory corruption %s",
               g_widescreen ? "on" : "off", !g_stored.find(kUpdateCheck) ? "not asked yet" : g_update_check ? "on" : "off",
@@ -92,7 +98,8 @@ const settings::Schema& schema_with_patches() {
     static const settings::Schema s = [] {
         std::vector<PatchInfo> list;
         for (const patches::Patch* p : patches::all()) list.push_back({p->name, p->summary, {}});
-        return with_patches(schema(), list);
+        // The languages found at startup (language::load, before this).
+        return with_language(with_patches(schema(), list), language::choices(), "");
     }();
     return s;
 }
@@ -103,15 +110,17 @@ settings::Schema menu_schema() {
         patches::Outcome o = patches::outcome(p->name);
         std::string now;
         switch (o.state) {
-        case patches::State::Applied: now = "In force."; break;
+        case patches::State::Applied: now = i18n::tr("In force."); break;
         case patches::State::Off:
-        case patches::State::Skipped: now = "Not in force now: " + o.reason + "."; break;
-        case patches::State::Failed: now = "Not in force now: it failed (" + o.reason + ")."; break;
-        case patches::State::NotInstalled: now = "Not in force now."; break;
+        case patches::State::Skipped: now = i18n::tr("Not in force now: {0}.", {o.reason}); break;
+        case patches::State::Failed: now = i18n::tr("Not in force now: it failed ({0}).", {o.reason}); break;
+        case patches::State::NotInstalled: now = i18n::tr("Not in force now."); break;
         }
         list.push_back({p->name, p->summary, std::move(now)});
     }
-    return with_patches(schema(), list);
+    // Language names the menu's font can't draw are shown in English.
+    return translated(with_language(with_patches(schema(), list), language::choices(ui_font::can_draw),
+                                    language::automatic_name(ui_font::can_draw)));
 }
 
 std::string patch_off(std::string_view name) {
@@ -135,7 +144,7 @@ bool set(const std::string& key, const json::Value& value, std::string& error) {
     {
         ExclusiveLock hold(g_lock);
         g_stored.set(key, coerced);
-        refresh(false);
+        refresh(false, true);
         // Through a temp file, like keybinds.json.
         if (!write_file_atomic(g_file, json::serialize(g_stored))) TOME_WARN("Couldn't write tome/settings.json");
     }

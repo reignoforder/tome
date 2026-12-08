@@ -40,6 +40,15 @@ struct Symbol {
     // Function only: its first bytes, checked against the loaded game.dll
     // before anything is patched. -1 matches any byte (relocated addresses).
     std::vector<int16_t> bytes;
+    // Data only, optional ("is"): the symbol is a vtable of these classes,
+    // its own first, then the classes it derives from. For builds without
+    // RTTI (1.21b and before), which Tome's frame class checks fall back on.
+    std::vector<std::string> classes;
+    // Function and Data only, optional ("module"): the module the RVA is
+    // in, when not the file's. Only "war3.exe" in game.dll's files: before
+    // 1.22a much of the engine is War3.exe's code, which game.dll imports.
+    // Empty: the file's module.
+    std::string module;
     // Function only, optional: its length in bytes, from its RVA (jump
     // tables in it count). 0: not known. Tome's mapping has it for the
     // functions it reserves (hooks::reserve), so a mod's name for a place
@@ -248,7 +257,21 @@ struct BuildMappings {
         uint32_t lobby_event_text_offset;   // CNetEventLobby.text
         uint32_t lobby_event_size;          // CNetEventLobby.size
         uint32_t lobby_event_chat;          // LobbyEvent.chat
-        uint32_t send_lobby_event;          // NetSendLobbyEvent
+        uint32_t send_lobby_event;          // NetSendLobbyEvent (0: 1.21b, the message path below)
+        // 1.21b sends a serialized message, which the sender builds (NetSendLobbyEvent's
+        // callers there do it inline): all of these, or NetSendLobbyEvent.
+        uint32_t send_lobby_message;        // NetSendLobbyMessage
+        uint32_t message_size;              // NetMessage.size (its inline store included)
+        uint32_t message_vtable;            // NetMessage.vtable
+        uint32_t message_store_vtable;      // NetMessageStore.vtable
+        uint32_t data_store_vtable;         // CDataStore.vtable
+        uint32_t message_init_header;       // NetMessage::InitHeader
+        uint32_t data_store_put_byte;       // CDataStore::PutByte
+        uint32_t lobby_event_write_text;    // CNetEventLobby::WriteText
+        // 1.21b's actions the same way: all of these and the message's parts
+        // above, or NetSendAction.
+        uint32_t send_action_message;       // NetScheduleAction (a serialized action)
+        uint32_t sync_write;                // CNetEventSyncStoredInteger::Write
         uint32_t player_name;               // NetGetPlayerName
         uint32_t local_player;              // NetGetLocalPlayer
         uint32_t is_host;                   // NetIsHost
@@ -261,6 +284,11 @@ struct BuildMappings {
         uint32_t client_local_id_offset;    // NetClient.local_id
         uint32_t is_replay;                 // NetIsReplay
         uint32_t sync_init;                 // CNetEventSyncStoredInteger::Init
+        // Before 1.22a there's no such function: the game cache actions'
+        // shared one takes the action byte, and the caller sets the vtable.
+        // Mapped instead of sync_init (one of the two ways is required).
+        uint32_t sync_cache_init;           // CNetEventGameCache::Init
+        uint32_t sync_vtable;               // CNetEventSyncStoredInteger.vtable
         uint32_t sync_sender_offset;        // CNetEventSyncStoredInteger.sender
         uint32_t sync_file_offset;          // CNetEventSyncStoredInteger.file
         uint32_t sync_mission_offset;       // CNetEventSyncStoredInteger.mission
@@ -284,7 +312,8 @@ struct BuildMappings {
     // Optional: 0 when the build doesn't map them (d3d-reset-lights is then
     // skipped). The hooked ReleaseForReset is found by name, not stored here.
     struct {
-        uint32_t device_offset;  // CGxDeviceD3d.d3d_device
+        uint32_t device_offset;      // CGxDeviceD3d.d3d_device
+        uint32_t light_enable_slot;  // IDirect3DDevice.vtable.LightEnable (Direct3D 8 or 9: per build)
     } d3d;
 
     // Optional: 0 when the build doesn't map them (gl-context-restore is then
@@ -315,7 +344,6 @@ struct BuildMappings {
         uint32_t world_frame_offset;       // CGameUI.world_frame
         uint32_t screen_get_current;       // CScreenFrame::GetCurrent
         uint32_t create_simple_frame;      // CreateSimpleFrame
-        uint32_t ddc_width;                // DDCWidth
         uint32_t layout_set_height;        // CLayoutFrame::SetHeight
         uint32_t layout_clear_points;      // CLayoutFrame::ClearAllPoints
         uint32_t layout_update_slot;       // CLayoutFrame.vtable.UpdateScreenRect
@@ -355,6 +383,17 @@ struct BuildMappings {
         uint32_t create_string;       // CGameWar3::CreateString
         uint32_t create_string_call;  // CreateJassString.call.create_string
     } strings;
+
+    // Optional: fonts for Tome's own frames in other languages (ui_font.cpp).
+    // Without skin_string_call Tome's frames keep the game's font; without
+    // the rest a language change reaches their font only when they're made again.
+    struct {
+        uint32_t skin_string_call;   // FrameDef::SkinString.call.skin_get_string
+        uint32_t text_set_font;      // CTextFrame::SetFont
+        uint32_t frame_font_height;  // CFrame::GetFontHeight
+        uint32_t frame_font_offset;  // CFrame.font
+        uint32_t font_flags;         // Font::GetFlags
+    } fonts;
 
     // Optional: movie-display-reset's (patches/movie_display_reset.cpp).
     struct {

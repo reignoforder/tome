@@ -420,16 +420,19 @@ check "Bootstrap complete" "bootstrap finished" 15
 if [[ "$GAME_VERSION" == 1.27b ]]; then
     check "Patches: [0-9]+ applied, 0 skipped: memhack-guard applied.*path-sanitizer applied.*blp-guard applied.*d3d-reset-lights applied.*gl-context-restore applied.*background-mute applied.*widescreen applied.*ambient-sound applied.*lan-map-guard applied.*jass-token-guard applied.*command-card-guard applied \\(.*keeps the hiding positions" "every built-in patch applied"
 else
-    # Another build may leave a patch out: for want of its symbols
-    # (mappings/<version>.json), or its variant for that build says why.
+    # Another build leaves a patch out only where its variant for that build
+    # says why (the bug isn't in that build); every build maps what each
+    # patch needs (mappings/<version>.json).
     for patch in memhack-guard path-sanitizer blp-guard d3d-reset-lights gl-context-restore background-mute widescreen \
         ambient-sound lan-map-guard jass-token-guard command-card-guard; do
-        check "Patches: .*$patch (applied|skipped \(${GAME_VERSION//./\\.} has no mapping for|skipped \(not for ${GAME_VERSION//./\\.}: )" \
+        check "Patches: .*$patch (applied|skipped \(not for ${GAME_VERSION//./\\.}: )" \
             "$patch applied (or not for this build)"
     done
-    check_absent "Patches: .*FAILED" "no built-in patch failed"
+    check_absent "Patches: .*(FAILED|has no mapping for)" "no built-in patch failed or lacked a mapping"
+    check "Patches: .*widescreen applied \(keeps the 3D view's and the UI's proportions" "widescreen: the UI too"
 fi
 check "Game objects: 31 of 31 properties mapped; jass_call learns the natives" "every game object property mapped"
+check "Sound start-up: the game opens its sound device after the first mod load" "the sound device waits for mods"
 check_absent "blp-guard.*unclamped" "the BLP header-copy clamp was applied"
 check "Tome settings: .*stop on memory corruption on" "the heap setting read"
 check "Stop on memory corruption: (on|set, but Wine's heap doesn't act on it)" "heap termination on corruption set"
@@ -484,7 +487,13 @@ if ((${#MAP_ARG[@]})); then
     echo "memhack guard (map script)"
     check "Map script guard: 2 local/global type-shadow\(s\) in war3map\.j" "map scan reports the shadowing locals"
     check "  line [0-9]+: local 'tome_e2e_shadow' \(integer\) shadows global of type unit" "with the name and both types"
-    check "memhack-guard: endfunction restored 1 shadowed global" "the guard restored the global at endfunction"
+    if [[ "$GAME_VERSION" < 1.24 ]]; then  # 1.11 to 1.23a
+        # Before 1.24 a local has its own symbol: nothing to restore.
+        check "Patches: .*memhack-guard skipped \(not for ${GAME_VERSION//./\\.}: a local's symbol is its own" \
+            "the guard isn't needed on this build (locals don't repoint globals)"
+    else
+        check "memhack-guard: endfunction restored 1 shadowed global" "the guard restored the global at endfunction"
+    fi
     check "\[map\] TomeLogInteger\(9506\)" "a shadowing local keeps its type up to its return"
     check "\[map\] TomeLogInteger\(9507\)" "and up to a set just before endfunction"
     check "\[map\] TomeLogInteger\(9510\)" "the global keeps its own type in later functions"
@@ -744,7 +753,7 @@ fi
 echo "hooks (two mods on RCString::GetText)"
 BOTH='b-before a-before b-replace b-next-returned "TomeHookProbe from hook-a" b-after a-after => "TomeHookProbe from hook-a"'
 B_ONLY='b-before b-replace b-next-returned "TomeHookProbe" b-after => "TomeHookProbe"'
-check "Hooked RCString::GetText at 0x[0-9a-f]{8} \(5 bytes moved, 1 arguments\)" "the game function was patched once"
+check "Hooked RCString::GetText at 0x[0-9a-f]{8} \([56] bytes moved, 1 arguments\)" "the game function was patched once"
 check "\[hook-a\] hooked RCString::GetText" "hook-a registered its handlers"
 check_probe 1 "$BOTH" "both mods' handlers ran in priority order, around the original"
 set_enabled hook-a false

@@ -35,10 +35,19 @@ using GlueGetFn = void*(*)();
 using AddTextFn = void(__thiscall*)(void* area, const char* text);
 using LobbyInitFn = void(__thiscall*)(void* event, int type);
 using SendLobbyFn = void(__fastcall*)(int recipient, void* event, int net_index);
+// 1.21b: the message path (send_lobby).
+using SendLobbyMessageFn = void(__fastcall*)(const uint8_t* recipients, int count, void* message, int net_index);
+using StoreSlotFn = void(__thiscall*)(void* store, void* data, void* base, void* capacity);
+using InitHeaderFn = void(__thiscall*)(void* message);
+using PutByteFn = void(__thiscall*)(void* store, int value);
+using WriteTextFn = void*(__fastcall*)(void* message, const void* event);
+using WriteSyncFn = void*(__fastcall*)(void* message, const void* action);
+using SendActionMessageFn = void(__fastcall*)(void* message, int net_index);
 using PlayerNameFn = const char*(__fastcall*)(int player, int net_index);
 using NetIndexFn = int(__fastcall*)(int net_index);
 using IsReplayFn = int(*)();
 using SyncInitFn = void(__thiscall*)(void* action);
+using CacheInitFn = void(__thiscall*)(void* action, int action_id);
 using SyncValueDestroyFn = void(__thiscall*)(void* value);
 using SendActionFn = void(__fastcall*)(void* action, int flags);
 
@@ -46,7 +55,82 @@ const BuildMappings* g_build = nullptr;
 GlueGetFn g_glue_get = nullptr;
 AddTextFn g_add_text = nullptr;
 LobbyInitFn g_lobby_init = nullptr;
-SendLobbyFn g_send_lobby = nullptr;
+uintptr_t g_game_dll = 0;
+
+// Calls slot `slot` (0 makes the store, 1 frees it) of the vtable at
+// `vtable` with the store's data, base and capacity fields, as the game does.
+void store_slot(void* message, uintptr_t vtable, int slot) {
+    auto* fields = static_cast<uint32_t*>(message);
+    reinterpret_cast<StoreSlotFn const*>(vtable)[slot](message, &fields[1], &fields[2], &fields[3]);
+}
+
+// 1.21b: a game message on the stack, built and freed step for step as the
+// game's own senders do (0x0F75E0 for lobby lines, SyncStoredInteger's
+// 0x328310 for actions): the store's base fields (data, base and capacity 0,
+// +0x14 -1), the message store's vtable and its slot 0 (the inline buffer);
+// for a lobby line also the message's vtable and its header; then the
+// event's type byte. The destructor frees it as the game does: the store's
+// slot 1, then the base store's, each only if the store still holds
+// something (+0xC isn't -1).
+class Message {
+public:
+    explicit Message(bool lobby, int type) : buffer_((g_build->net.message_size + 3) / 4, 0) {
+        const auto& n = g_build->net;
+        buffer_[5] = 0xFFFFFFFFu;
+        const uintptr_t store_vtable = g_game_dll + n.message_store_vtable;
+        buffer_[0] = static_cast<uint32_t>(store_vtable);
+        store_slot(get(), store_vtable, 0);
+        if (lobby) {
+            buffer_[0] = static_cast<uint32_t>(g_game_dll + n.message_vtable);
+            reinterpret_cast<InitHeaderFn>(g_game_dll + n.message_init_header)(get());
+        }
+        reinterpret_cast<PutByteFn>(g_game_dll + n.data_store_put_byte)(get(), type & 0xFF);
+    }
+    ~Message() {
+        const auto& n = g_build->net;
+        const uintptr_t store_vtable = g_game_dll + n.message_store_vtable;
+        buffer_[0] = static_cast<uint32_t>(store_vtable);
+        if (buffer_[3] != 0xFFFFFFFFu) store_slot(get(), store_vtable, 1);
+        const uintptr_t base_vtable = g_game_dll + n.data_store_vtable;
+        buffer_[0] = static_cast<uint32_t>(base_vtable);
+        if (buffer_[3] != 0xFFFFFFFFu) store_slot(get(), base_vtable, 1);
+    }
+    Message(const Message&) = delete;
+    Message& operator=(const Message&) = delete;
+    void* get() { return buffer_.data(); }
+
+private:
+    std::vector<uint32_t> buffer_;
+};
+
+// Sends `event` (a lobby chat line) to lobby player `to`. 1.22a and later
+// have NetSendLobbyEvent, which serializes the event itself; 1.21b's callers
+// of the send serialize it first (Message), and so does this.
+void send_lobby(int to, void* event, int net_index) {
+    const auto& n = g_build->net;
+    if (n.send_lobby_event) {
+        reinterpret_cast<SendLobbyFn>(g_game_dll + n.send_lobby_event)(to, event, net_index);
+        return;
+    }
+    Message message(true, static_cast<int>(n.lobby_event_chat));
+    reinterpret_cast<WriteTextFn>(g_game_dll + n.lobby_event_write_text)(message.get(), event);
+    const uint8_t recipient = static_cast<uint8_t>(to);
+    reinterpret_cast<SendLobbyMessageFn>(g_game_dll + n.send_lobby_message)(&recipient, 1, message.get(), net_index);
+}
+
+// Sends a game action (a SyncStoredInteger): through NetSendAction from
+// 1.22a on; on 1.21b serialized first as its SyncStoredInteger does (its
+// type byte is the action's, +0x14, which the constructor set).
+void send_game_action(void* action) {
+    const auto& n = g_build->net;
+    if (n.send_action) {
+        reinterpret_cast<SendActionFn>(g_game_dll + n.send_action)(action, 0);
+        return;
+    }
+    Message message(false, static_cast<const uint8_t*>(action)[0x14]);
+    reinterpret_cast<WriteSyncFn>(g_game_dll + n.sync_write)(message.get(), action);
+    reinterpret_cast<SendActionMessageFn>(g_game_dll + n.send_action_message)(message.get(), 0);
+}
 PlayerNameFn g_player_name = nullptr;
 NetIndexFn g_local_player = nullptr;
 NetIndexFn g_is_host = nullptr;
@@ -55,8 +139,10 @@ using PlayerNumberFn = uint8_t(__fastcall*)(int player, int net_index);
 PlayerNumberFn g_player_number = nullptr;  // null when the build doesn't map it
 uintptr_t g_game_base = 0;
 SyncInitFn g_sync_init = nullptr;
+CacheInitFn g_cache_init = nullptr;  // before 1.22a, instead of g_sync_init
+uint32_t g_sync_vtable = 0;          // with g_cache_init
+constexpr int kActionSyncStoredInteger = 0x6B;
 SyncValueDestroyFn g_sync_value_destroy = nullptr;
-SendActionFn g_send_action = nullptr;
 
 constexpr const char* kNotePrefix = "|cffffcc00Tome:|r ";
 constexpr double kPollSeconds = 0.5;
@@ -92,14 +178,17 @@ void set_text_field(void* object, uint32_t offset, std::string_view text) {
 }
 
 // The required mods running here, and the patches that change what map
-// scripts do but aren't in force, as the handshake compares them.
+// scripts do but aren't in force, as the handshake compares them. A patch
+// that isn't for this build counts as in force: the build hasn't its bug,
+// and every player of a LAN game or a replay is on the same build.
 ModSet local_set() {
     ModSet set;
     for (const ModStatus& s : mod_manager().status()) {
         if (s.running && s.sync == "required") set.push_back({s.id, s.version, s.sync_hash});
     }
     for (const patches::Patch* p : patches::all()) {
-        if (p->sync && patches::outcome(p->name).state != patches::State::Applied) {
+        const patches::Outcome o = patches::outcome(p->name);
+        if (p->sync && o.state != patches::State::Applied && !o.not_for_build) {
             set.push_back(patch_not_in_force(p->name));
         }
     }
@@ -179,12 +268,12 @@ void send_line(void* room, int to, const std::string& text) {
         s_spoofed = true;
         const uint8_t real = *id;
         *id = static_cast<uint8_t>(as);
-        g_send_lobby(to, buffer.data(), net_index(room));
+        send_lobby(to, buffer.data(), net_index(room));
         *id = real;
         TOME_INFO("Handshake: debug: sent a reply as net id %d (really %d)", as, real);
         return;
     }
-    g_send_lobby(to, buffer.data(), net_index(room));
+    send_lobby(to, buffer.data(), net_index(room));
 }
 
 // Sends what the lobby wants sent and shows its notes.
@@ -410,12 +499,21 @@ void send_action(std::string_view file, std::string_view mission, std::string_vi
     const auto& n = g_build->net;
     std::vector<uint32_t> buffer((n.sync_size + 0x40) / 4, 0);
     void* action = buffer.data();
-    g_sync_init(action);
+    if (g_sync_init) {
+        g_sync_init(action);
+    } else {
+        // The shared game cache action constructor, then the subclass's
+        // vtable, as the game's own SyncStoredInteger does before 1.22a. Its
+        // value object needs nothing more: the constructor only zeroes it,
+        // and the buffer is zeroed already.
+        g_cache_init(action, kActionSyncStoredInteger);
+        *static_cast<uint32_t*>(action) = static_cast<uint32_t>(g_game_base + g_sync_vtable);
+    }
     set_text_field(action, n.sync_file_offset, file);
     set_text_field(action, n.sync_mission_offset, mission);
     set_text_field(action, n.sync_key_offset, key);
     std::memcpy(static_cast<char*>(action) + n.sync_value_offset, &value, sizeof(value));
-    g_send_action(action, 0);
+    send_game_action(action);
     g_sync_value_destroy(static_cast<char*>(action) + n.sync_value_object_offset);
 }
 
@@ -537,15 +635,19 @@ bool install(uintptr_t game_base, const BuildMappings& build, std::string& repor
     g_glue_get = reinterpret_cast<GlueGetFn>(game_base + build.game.glue_get);
     g_add_text = reinterpret_cast<AddTextFn>(game_base + n.text_area_add_text);
     g_lobby_init = reinterpret_cast<LobbyInitFn>(game_base + n.lobby_event_init);
-    g_send_lobby = reinterpret_cast<SendLobbyFn>(game_base + n.send_lobby_event);
+    g_game_dll = game_base;
     g_player_name = reinterpret_cast<PlayerNameFn>(game_base + n.player_name);
     g_local_player = reinterpret_cast<NetIndexFn>(game_base + n.local_player);
     g_is_host = reinterpret_cast<NetIndexFn>(game_base + n.is_host);
     g_is_replay = reinterpret_cast<IsReplayFn>(game_base + n.is_replay);
     if (n.get_player_number) g_player_number = reinterpret_cast<PlayerNumberFn>(game_base + n.get_player_number);
-    g_sync_init = reinterpret_cast<SyncInitFn>(game_base + n.sync_init);
+    if (n.sync_init) {
+        g_sync_init = reinterpret_cast<SyncInitFn>(game_base + n.sync_init);
+    } else {
+        g_cache_init = reinterpret_cast<CacheInitFn>(game_base + n.sync_cache_init);
+        g_sync_vtable = n.sync_vtable;
+    }
     g_sync_value_destroy = reinterpret_cast<SyncValueDestroyFn>(game_base + n.sync_value_destroy);
-    g_send_action = reinterpret_cast<SendActionFn>(game_base + n.send_action);
 
     const HookSpec specs[] = {
         {"CGameChatroom::OnChatReceived", TOME_HOOK_BEFORE, before_chat_received},
