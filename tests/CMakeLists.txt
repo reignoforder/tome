@@ -39,6 +39,7 @@ add_executable(tome_tests
     test_movie_decoder.cpp
     test_mpq.cpp
     test_package.cpp
+    test_package_verify.cpp
     test_path_guard.cpp
     test_popup.cpp
     test_profile.cpp

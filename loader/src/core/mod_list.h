@@ -41,7 +41,7 @@ public:
 
 private:
     struct Entry {
-        std::string id, name, version, folder, dir, reason;
+        std::string id, name, version, folder, dir, reason, signer;
         int32_t state = TOME_MOD_ERROR;
         bool enabled = false, package = false, sync_required = false, restart_pending = false;
         std::vector<std::string> provides;

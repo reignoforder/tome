@@ -253,12 +253,14 @@ int recurse(int n) {
 }
 
 bool g_overflows[2];
+std::string g_overflow_text[2];
 
 DWORD WINAPI overflow_twice(void*) {
-    for (bool& caught : g_overflows) {
+    for (int i = 0; i < 2; ++i) {
         tome_mod mod;
-        caught = !guard::run(&mod, "test", nullptr, [] { recurse(0); }) &&
-                 mod.fault_text().find("stack overflow") != std::string::npos;
+        bool returned = guard::run(&mod, "test", nullptr, [] { recurse(0); });
+        g_overflow_text[i] = mod.fault_text();
+        g_overflows[i] = !returned && g_overflow_text[i].find("stack overflow") != std::string::npos;
     }
     return 0;
 }
@@ -277,6 +279,8 @@ TEST(guard_stack_overflow) {
     GetExitCodeThread(thread, &code);
     CloseHandle(thread);
     CHECK_EQ(code, 0ul);
+    for (int i = 0; i < 2; ++i)
+        if (!g_overflows[i]) printf("  overflow %d: fault text \"%s\"\n", i, g_overflow_text[i].c_str());
     CHECK(g_overflows[0]);
     CHECK(g_overflows[1]);
 }

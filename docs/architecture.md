@@ -490,6 +490,22 @@ resolver's game, edition and Tome check, shared) and `unmet_requires`
 `depends`: that needs the installed set, which the mod has from
 `list_mods`.
 
+`verify_package` (API version 22) reads a `.tome` file that isn't installed
+yet (`core/package_verify.*`, run by `api.cpp` with `packages::read_package`
+and the OS's SHA-256): the zip reader and `package::check_entries`, then
+`tome.mod.json` through `parse_metadata`, the code hash exactly as
+`ModManager::code_hash` makes it for the unpacked folder (the manifest of
+every file but the top `tome.mod.json` and `tome.sig`, names matched ignoring
+case; folders nested more than 32 deep give no hash, as the folder walk
+refuses them) and `tome.sig` through `signature::parse` and `verify`. The
+result has the id and version as written, `check_metadata`'s verdict and
+reason, the hash, the signer, and whether a `tome.sig` that is there counts
+(`TOME_SIGNATURE_INVALID` with why). It never writes anything, and caps what
+it reads as unpacking does. Its numbers match what the manager computes once
+the file is in `mods_dir`: a host test checks `tome_mod_info.signer` against
+it. A mod manager compares `signer` with the one it recorded for the mod
+(`tome_mod_info.signer`, from `ModStatus::signer`) before it moves an update in.
+
 `version_compare` and `version_match` are `core/version.*`'s own parser
 and matcher (`compare_versions`, `match_version`): the rules Tome checks
 `tome.mod.json` with, so a mod that picks a release to install agrees with

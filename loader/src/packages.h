@@ -17,6 +17,10 @@ struct Unpacked {
     std::string error;  // why it couldn't be unpacked
 };
 
+// Reads a whole .tome file into `out` (at most package::kMaxFileSize bytes).
+// False, with `error`, if it can't be opened or read, or is too large.
+bool read_package(const std::wstring& path, std::string& out, std::string& error);
+
 // Unpacks `file` (a .tome in tome/mods) into tome/packages/<stem>.<hash>/,
 // or finds it there from an earlier unpack of the same contents. Files are
 // created only where none exists, so two entries the reader let through as

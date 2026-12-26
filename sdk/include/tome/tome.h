@@ -42,8 +42,10 @@ extern "C" {
  * 20: versions and the installed mods (version_compare, version_match, list_mods, mods_dir,
  * check_metadata, TOME_EVENT_MODS_CHANGED).
  * 21: messages in a game's lobby (lobby_send, on_lobby_message, lobby_players, lobby_show) and
- * a say in when it starts (on_lobby_start, lobby_start). */
-#define TOME_API_VERSION 21
+ * a say in when it starts (on_lobby_start, lobby_start).
+ * 22: for mods that install others: who signed each installed mod (tome_mod_info.signer) and
+ * verify_package, which reads a .tome file before it's installed. */
+#define TOME_API_VERSION 22
 
 #define TOME_CALL __cdecl
 /* C linkage in C++ too: Tome looks the lifecycle functions up by their plain names. */
@@ -961,7 +963,48 @@ typedef struct tome_mod_info {
      * "depends" (only those without a version range). */
     const char* const* provides;
     int32_t provides_count;
+    /* API version 22: who signed it: the key of its valid tome.sig, as
+     * the mod menu shows it (standard base64, 44 characters), or "" if it
+     * isn't signed (no tome.sig, or one that doesn't match its files).
+     * NULL from a Tome older than 22 (the field isn't there: check the
+     * struct's `size`, or use tome_mod_info_signer). */
+    const char* signer;
 } tome_mod_info;
+
+/* API version 22: what a .tome file's tome.sig says, in tome_package_info. */
+typedef enum tome_signature_state {
+    TOME_SIGNATURE_NONE = 0,    /* no tome.sig */
+    TOME_SIGNATURE_VALID = 1,   /* signed: `signer` is the key; the files are as signed */
+    TOME_SIGNATURE_INVALID = 2  /* there is a tome.sig, but it's malformed or doesn't match the files */
+} tome_signature_state;
+
+/* API version 22: a .tome package as verify_package reads it. Set `size` to
+ * sizeof(tome_package_info) before the call. Plain arrays, so nothing needs
+ * to stay alive: every string is NUL-terminated. */
+typedef struct tome_package_info {
+    uint32_t size;
+    int32_t signature;          /* tome_signature_state */
+    /* What check_metadata says about its tome.mod.json: 1 if it would run
+     * here (its dependencies aside), 0 if it's valid but not for this game,
+     * edition or Tome, or needs what this build doesn't map, or its DLL
+     * can't run here. `reason` says why not. */
+    int32_t compatible;
+    char id[65];                /* its tome.mod.json "id" */
+    char version[65];           /* "version", as written */
+    /* The key of its valid tome.sig (standard base64, 44 characters), as
+     * the mod menu shows it and tome_mod_info.signer reports it once
+     * installed; "" unless `signature` is TOME_SIGNATURE_VALID. */
+    char signer[48];
+    /* What Tome approves it by and tome.sig signs: the SHA-256 of the manifest
+     * of its files (64 lowercase hex digits). "" if it can't be hashed the
+     * way an installed mod is (folders nested deeper than Tome reads), which
+     * Tome never allows. */
+    char code_hash[65];
+    char metadata_sha256[65];   /* of its tome.mod.json, as tome.sig signs it */
+    /* Why `compatible` is 0 and why `signature` is INVALID, "; "-separated
+     * ("" if neither). */
+    char reason[512];
+} tome_package_info;
 
 typedef struct tome_api {
     uint32_t size;               /* sizeof(tome_api) as known to Tome */
@@ -1614,6 +1657,26 @@ typedef struct tome_api {
      * pointer is not to be used after this call returns either way. Main
      * thread. */
     tome_result (TOME_CALL *frame_destroy)(tome_mod* mod, tome_frame* frame);
+
+    /* --- API version 22: for mods that install others --- */
+
+    /*
+     * Reads a .tome package (`path`, UTF-8, a file anywhere: before it's
+     * installed) with Tome's own reader and rules, and fills `out`: its id,
+     * version, whether it would run here, its code hash, and who signed it.
+     * Nothing is written or run. The hash and signature are what Tome will
+     * check after the file is moved into mods_dir(), so a mod that compares
+     * `signer` and `code_hash` with what it expected knows what the player
+     * will be asked to allow, and a signer that changed since an earlier
+     * version. Returns 1 for a package Tome could install (`out` is filled,
+     * `error` is ""), 0 for one it couldn't (a malformed or oversized file,
+     * no tome.mod.json, an unreadable or invalid one; `error` says why, `out`
+     * is cleared), -1 for bad arguments (out->size too small, NULL path).
+     * `error` (may be NULL) is NUL-terminated and cut short to fit
+     * `error_size`. Reads the whole file: call it from a thread of your own,
+     * for a large package. Any thread.
+     */
+    int32_t (TOME_CALL *verify_package)(const char* path, tome_package_info* out, char* error, size_t error_size);
 } tome_api;
 
 /*
@@ -1808,6 +1871,17 @@ static inline int tome_has_mod_list(const tome_api* api) {
 /* True if the running Tome has the lobby functions (version 21). */
 static inline int tome_has_lobby(const tome_api* api) {
     return api->api_version >= 21 && api->size >= offsetof(tome_api, lobby_show) + sizeof(api->lobby_show);
+}
+
+/* True if the running Tome has verify_package and tome_mod_info.signer (version 22). */
+static inline int tome_has_verify_package(const tome_api* api) {
+    return api->api_version >= 22 && api->size >= offsetof(tome_api, verify_package) + sizeof(api->verify_package);
+}
+
+/* A listed mod's signer: its key (see tome_mod_info.signer), "" if it isn't signed, or NULL
+ * if the running Tome predates it (version 22). */
+static inline const char* tome_mod_info_signer(const tome_mod_info* info) {
+    return info->size >= offsetof(tome_mod_info, signer) + sizeof(info->signer) ? info->signer : NULL;
 }
 
 /* True if the running Tome has frame_destroy (version 21; on a build that doesn't map the

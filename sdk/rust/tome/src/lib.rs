@@ -59,7 +59,7 @@ pub use events::{Event, EventInfo, Unit};
 pub use hooks::{HookCall, Phase};
 pub use jass::{Boolean, Code, Handle, Integer, JString, Real, RealRet, StringRet};
 pub use lobby::{LobbyMessage, LobbyPlayer, StartVerdict};
-pub use mods::{MetadataCheck, ModInfo, ModState, VersionKind};
+pub use mods::{MetadataCheck, ModInfo, ModState, PackageInfo, Signature, VersionKind};
 pub use popup::Popup;
 pub use rt::{LoadResult, guard};
 

@@ -26,7 +26,7 @@ API version of each addition in `tome.h` and `sdk/README.md` ("[14]").
 
 ## [0.2.0] - unreleased
 
-API version 21 (0.1.0 shipped 16: this release adds versions 17 to 21).
+API version 22 (0.1.0 shipped 16: this release adds versions 17 to 22).
 
 **Upgrading from 0.1.0.** A mod names the Tome versions it works with
 (`"tome"` in `tome.mod.json`), and Tome 0.2.0 refuses one that says
@@ -84,6 +84,17 @@ frames, and the installed mods' list for mod managers.
   `lobby_players` and `on_lobby_start` for WebAssembly mods, in C
   (`tome_lobby_send`, ...) and Rust, so a Wasm mod can do all the lobby does.
 
+- **Mods that install mods: signers and reading a package** (API version 22):
+  `tome_mod_info.signer` says who signed each installed mod (the key of its
+  valid `tome.sig`, as the mod menu shows it), and `verify_package` reads a
+  `.tome` file before it's installed, with Tome's own zip reader and rules:
+  its id and version, whether it would run here (`check_metadata`), the code
+  hash Tome will approve it by, and its signer. A mod manager no longer has
+  to reproduce Tome's hash and signature rules, and compares what it
+  expected with what Tome will see. C (`tome_has_verify_package`,
+  `tome_mod_info_signer`) and Rust (`ModInfo::signer`, `Tome::verify_package`);
+  no WebAssembly import (it takes a file path). `core/package_verify.*`,
+  unit, host and Rust tests, and a fuzz target.
 - **Destroying frames** (API version 21): `frame_destroy` (C, Rust and
   WebAssembly) and the JASS native `BlzDestroyFrame` destroy a frame made
   through Tome and the frames below it. The game unlinks it from its parent

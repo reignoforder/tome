@@ -13,9 +13,8 @@
 #include <vector>
 
 namespace tome::packages {
-namespace {
 
-bool read_whole(const std::wstring& path, std::string& out, std::string& error) {
+bool read_package(const std::wstring& path, std::string& out, std::string& error) {
     HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                               nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
@@ -42,6 +41,8 @@ bool read_whole(const std::wstring& path, std::string& out, std::string& error) 
     if (!ok) error = "can't read the package (error " + std::to_string(GetLastError()) + ")";
     return ok;
 }
+
+namespace {
 
 bool is_dir(const std::wstring& path) {
     DWORD attributes = GetFileAttributesW(path.c_str());
@@ -107,7 +108,7 @@ Unpacked unpack(const Paths& paths, const std::wstring& file) {
     const std::wstring file_name = file.substr(file.find_last_of(L'\\') + 1);
     const std::string stem = package::stem(narrow(file_name));
     std::string archive;
-    if (!read_whole(file, archive, result.error)) return result;
+    if (!read_package(file, archive, result.error)) return result;
 
     std::vector<zip::Entry> entries;
     if (!zip::read_directory(archive, entries, result.error) || !package::check_entries(entries, result.error)) {

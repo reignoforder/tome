@@ -152,6 +152,7 @@ unsafe extern "C" fn mock_list_mods(_: *mut sys::tome_mod, out: *mut sys::tome_m
         m.enabled = (i == 0) as i32;
         m.package = (i != 0) as i32;
         if i != 0 {
+            m.signer = c"SIGNERKEY".as_ptr();
             m.provides = Box::leak(Box::new(provides)).as_ptr();
             m.provides_count = 2;
         }
@@ -179,6 +180,50 @@ unsafe extern "C" fn mock_check_metadata(text: *const c_char, size: usize, reaso
     r
 }
 
+unsafe extern "C" fn mock_verify_package(
+    path: *const c_char,
+    out: *mut sys::tome_package_info,
+    error: *mut c_char,
+    cap: usize,
+) -> i32 {
+    fn put<const N: usize>(to: &mut [c_char; N], text: &str) {
+        for (i, b) in text.bytes().enumerate() {
+            to[i] = b as c_char;
+        }
+    }
+    let path = unsafe { core::ffi::CStr::from_ptr(path) }.to_bytes();
+    let info = unsafe { &mut *out };
+    assert_eq!(info.size as usize, size_of::<sys::tome_package_info>());
+    match path {
+        b"signed.tome" => {
+            put(&mut info.id, "demo");
+            put(&mut info.version, "1.2.0+build.5");
+            info.compatible = 1;
+            info.signature = sys::tome_signature_state::TOME_SIGNATURE_VALID.0 as i32;
+            put(&mut info.signer, "SIGNERKEY");
+            put(&mut info.code_hash, "ab");
+            put(&mut info.metadata_sha256, "cd");
+            1
+        }
+        b"tampered.tome" => {
+            put(&mut info.id, "demo");
+            put(&mut info.version, "1.0.0");
+            info.signature = sys::tome_signature_state::TOME_SIGNATURE_INVALID.0 as i32;
+            put(&mut info.reason, "tome.sig doesn't match the package's files; needs Tome >=9");
+            1
+        }
+        _ => {
+            let why = b"no tome.mod.json in the package";
+            let n = why.len().min(cap - 1);
+            unsafe {
+                core::ptr::copy_nonoverlapping(why.as_ptr(), error as *mut u8, n);
+                *error.add(n) = 0;
+            }
+            0
+        }
+    }
+}
+
 static mut MOD: u8 = 0;
 
 /// A table of `version` with every function this test needs; the rest NULL.
@@ -200,6 +245,7 @@ fn api(version: u32, size: usize) -> &'static sys::tome_api {
     api.list_mods = Some(mock_list_mods);
     api.mods_dir = Some(mock_mods_dir);
     api.check_metadata = Some(mock_check_metadata);
+    api.verify_package = Some(mock_verify_package);
     Box::leak(Box::new(api))
 }
 
@@ -529,6 +575,8 @@ fn versions_and_installed_mods() {
     assert_eq!(mods[1].reason, "new code");
     assert_eq!(mods[1].folder, "lib.tome");
     assert_eq!(mods[1].provides, ["hp-bars", "mana-bars"]);
+    assert_eq!(mods[0].signer, "");
+    assert_eq!(mods[1].signer, "SIGNERKEY");
     assert_eq!(Event::MODS_CHANGED.name(), Some("MODS_CHANGED"));
     assert_eq!(Event::MODS_CHANGED.api_version(), 20);
 
@@ -540,4 +588,34 @@ fn versions_and_installed_mods() {
     assert_eq!(old.mods_dir(), "");
     assert_eq!(old.check_metadata("fits"), Err(Error::UNAVAILABLE));
     assert_eq!(old.on_event(Event::MODS_CHANGED, |_| ()), Err(Error::UNAVAILABLE));
+}
+
+#[test]
+fn verifying_packages() {
+    let _serial = SERIAL.lock().unwrap();
+    let tome = loaded(22, size_of::<sys::tome_api>());
+    let signed = tome.verify_package("signed.tome").unwrap();
+    assert_eq!(signed.id, "demo");
+    assert_eq!(signed.version, "1.2.0+build.5");
+    assert!(signed.compatible);
+    assert_eq!(signed.signature, Signature::Valid);
+    assert_eq!((signed.signer.as_str(), signed.code_hash.as_str()), ("SIGNERKEY", "ab"));
+    assert_eq!(signed.metadata_sha256, "cd");
+    assert_eq!(signed.reason, "");
+
+    let tampered = tome.verify_package("tampered.tome").unwrap();
+    assert_eq!(tampered.signature, Signature::Invalid);
+    assert!(!tampered.compatible);
+    assert_eq!(tampered.signer, "");
+    assert!(tampered.reason.contains("doesn't match"));
+
+    assert_eq!(
+        tome.verify_package("junk.tome"),
+        Err("no tome.mod.json in the package".to_string())
+    );
+    assert!(tome.verify_package("a\0b").is_err());
+
+    // A Tome before version 22 can't, and says so.
+    let old = loaded(21, offset_of!(sys::tome_api, verify_package));
+    assert!(old.verify_package("signed.tome").unwrap_err().contains("older"));
 }

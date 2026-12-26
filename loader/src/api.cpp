@@ -2,6 +2,7 @@
 #include "api.h"
 
 #include "core/metadata_check.h"
+#include "core/package_verify.h"
 #include "core/version.h"
 #include "desync.h"
 #include "events.h"
@@ -18,6 +19,9 @@
 #include "lobby_messages.h"
 #include "net_messages.h"
 #include "objects.h"
+#include "packages.h"
+#include "paths.h"
+#include "sha256.h"
 #include "popups.h"
 #include "settings_api.h"
 #include "shade.h"
@@ -144,6 +148,43 @@ int32_t TOME_CALL api_check_metadata(const char* text, size_t size, char* reason
     return check.result;
 }
 
+void copy_field(const std::string& text, char* out, size_t size) {
+    copy_text(text, out, size);
+}
+
+int32_t TOME_CALL api_verify_package(const char* path, tome_package_info* out, char* error, size_t error_size) {
+    if (error && error_size) error[0] = '\0';
+    if (!path || !path[0] || !out || out->size < sizeof(tome_package_info)) return -1;
+    const uint32_t size = out->size;
+    std::memset(out, 0, sizeof(*out));
+    out->size = size < sizeof(tome_package_info) ? size : static_cast<uint32_t>(sizeof(tome_package_info));
+    std::string archive, problem;
+    if (!packages::read_package(widen(std::string(path)), archive, problem)) {
+        copy_text(problem, error, error_size);
+        return 0;
+    }
+    package_verify::Result r = package_verify::analyze(archive, [](std::string_view data) { return sha256_bytes(data); });
+    if (!r.ok) {
+        copy_text(r.error, error, error_size);
+        return 0;
+    }
+    MetadataCheck check = check_metadata_text(r.metadata, mod_manager().environment(), g_mappings,
+                                              !shade::active() || shade::can_load_dlls());
+    out->compatible = check.result;
+    out->signature = r.signature == package_verify::Signature::Valid     ? TOME_SIGNATURE_VALID
+                     : r.signature == package_verify::Signature::Invalid ? TOME_SIGNATURE_INVALID
+                                                                         : TOME_SIGNATURE_NONE;
+    copy_field(r.id, out->id, sizeof(out->id));
+    copy_field(r.version, out->version, sizeof(out->version));
+    copy_field(r.signer, out->signer, sizeof(out->signer));
+    copy_field(r.code_hash, out->code_hash, sizeof(out->code_hash));
+    copy_field(r.metadata_sha256, out->metadata_sha256, sizeof(out->metadata_sha256));
+    std::string reason = check.reason;
+    if (!r.signature_problem.empty()) reason += (reason.empty() ? "" : "; ") + r.signature_problem;
+    copy_field(reason, out->reason, sizeof(out->reason));
+    return 1;
+}
+
 const char* TOME_CALL api_mods_dir() {
     return mod_manager().mods_dir_utf8().c_str();
 }
@@ -258,6 +299,7 @@ void init_api(const GameBuild& build) {
     g_api.list_mods = api_list_mods;
     g_api.mods_dir = api_mods_dir;
     g_api.check_metadata = api_check_metadata;
+    g_api.verify_package = api_verify_package;
     net_messages::fill_api(g_api);
     lobby_messages::fill_api(g_api);
     frames::fill_api(g_api);

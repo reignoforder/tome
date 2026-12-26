@@ -24,6 +24,7 @@ Snapshot::Snapshot(const std::vector<ModStatus>& status) {
         e.folder = s.folder;
         e.dir = s.dir;
         e.reason = s.reason;
+        e.signer = s.signer;
         e.state = state_code(s.state);
         e.enabled = s.user_enabled;
         e.package = s.package;
@@ -47,6 +48,7 @@ Snapshot::Snapshot(const std::vector<ModStatus>& status) {
         info.dir = e.dir.c_str();
         info.state = e.state;
         info.reason = e.reason.c_str();
+        info.signer = e.signer.c_str();
         info.enabled = e.enabled;
         info.package = e.package;
         info.sync_required = e.sync_required;
@@ -74,7 +76,7 @@ bool Snapshot::same_as(const std::vector<ModStatus>& status) const {
         const Entry& e = entries_[i];
         const ModStatus& s = status[i];
         if (e.id != s.id || e.name != s.name || e.version != s.version || e.folder != s.folder || e.dir != s.dir ||
-            e.reason != s.reason || e.state != state_code(s.state) || e.enabled != s.user_enabled ||
+            e.reason != s.reason || e.signer != s.signer || e.state != state_code(s.state) || e.enabled != s.user_enabled ||
             e.package != s.package || e.sync_required != (s.sync == "required") ||
             e.restart_pending != s.restart_pending || e.provides != s.provides) {
             return false;

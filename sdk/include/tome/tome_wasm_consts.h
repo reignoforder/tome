@@ -4,7 +4,7 @@
 
 /* tome.h's enums for WebAssembly mods (tome_wasm.h). */
 
-#define TOME_API_VERSION 21
+#define TOME_API_VERSION 22
 #define TOME_POPUP_CLOSED (-1)
 #define TOME_NET_MAX_MESSAGE 1024
 #define TOME_LOBBY_MAX_MESSAGE 1024
@@ -476,3 +476,10 @@ typedef enum tome_mod_state {
      * for another game or Tome, its DLL failed or crashed... (reason) */
     TOME_MOD_ERROR = 4
 } tome_mod_state;
+
+/* API version 22: what a .tome file's tome.sig says, in tome_package_info. */
+typedef enum tome_signature_state {
+    TOME_SIGNATURE_NONE = 0,    /* no tome.sig */
+    TOME_SIGNATURE_VALID = 1,   /* signed: `signer` is the key; the files are as signed */
+    TOME_SIGNATURE_INVALID = 2  /* there is a tome.sig, but it's malformed or doesn't match the files */
+} tome_signature_state;

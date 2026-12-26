@@ -5,7 +5,7 @@
 
 #![allow(missing_docs)]
 
-pub const TOME_API_VERSION: u32 = 21;
+pub const TOME_API_VERSION: u32 = 22;
 pub const TOME_POPUP_CLOSED: i32 = -1;
 pub const TOME_NET_MAX_MESSAGE: u32 = 1024;
 pub const TOME_LOBBY_MAX_MESSAGE: u32 = 1024;
@@ -218,6 +218,11 @@ pub const TOME_MOD_DISABLED: i32 = 1;
 pub const TOME_MOD_APPROVAL: i32 = 2;
 pub const TOME_MOD_WAITING: i32 = 3;
 pub const TOME_MOD_ERROR: i32 = 4;
+
+// tome_signature_state
+pub const TOME_SIGNATURE_NONE: i32 = 0;
+pub const TOME_SIGNATURE_VALID: i32 = 1;
+pub const TOME_SIGNATURE_INVALID: i32 = 2;
 
 impl crate::FramePoint {
     pub const TOPLEFT: Self = Self(TOME_FRAMEPOINT_TOPLEFT);

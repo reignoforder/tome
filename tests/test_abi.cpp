@@ -184,3 +184,18 @@ TEST(abi_layout_is_append_only) {
     // Everything is checked at compile time; this only keeps the file in the list.
     CHECK(offsetof(tome_api, size) == 0);
 }
+
+// API version 22: who signed an installed mod, and verify_package.
+static_assert(offsetof(tome_mod_info, provides_count) == 52);
+static_assert(offsetof(tome_mod_info, signer) == 56);
+static_assert(offsetof(tome_package_info, size) == 0);
+static_assert(offsetof(tome_package_info, signature) == 4);
+static_assert(offsetof(tome_package_info, compatible) == 8);
+static_assert(offsetof(tome_package_info, id) == 12);
+static_assert(offsetof(tome_package_info, version) == 77);
+static_assert(offsetof(tome_package_info, signer) == 142);
+static_assert(offsetof(tome_package_info, code_hash) == 190);
+static_assert(offsetof(tome_package_info, metadata_sha256) == 255);
+static_assert(offsetof(tome_package_info, reason) == 320);
+static_assert(sizeof(tome_package_info) == 832);
+static_assert(offsetof(tome_api, verify_package) == offsetof(tome_api, frame_destroy) + sizeof(void*));

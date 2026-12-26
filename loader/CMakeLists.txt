@@ -158,6 +158,7 @@ add_library(tome_core STATIC
     src/core/mpq.cpp
     src/core/objects.cpp
     src/core/package.cpp
+    src/core/package_verify.cpp
     src/core/path_guard.cpp
     src/core/pe.cpp
     src/core/popup.cpp

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT-0
-//! Versions and the installed mods (API version 20): what a mod that
-//! installs and updates others needs. Tome's own rules for versions, so a
-//! mod picks releases the way Tome will check them.
+//! Versions and the installed mods (API version 20), and reading a package
+//! and who signed a mod (version 22): what a mod that installs and updates
+//! others needs. Tome's own rules for versions, so a mod picks releases the
+//! way Tome will check them, and Tome's own check of what it will be asked to allow.
 
 use core::cmp::Ordering;
 use core::ffi::c_char;
@@ -69,6 +70,44 @@ pub struct ModInfo {
     pub restart_pending: bool,
     /// The ids it stands in for (`"provides"`).
     pub provides: Vec<String>,
+    /// The key of its valid `tome.sig` (standard base64), as the mod menu
+    /// shows it; "" if it isn't signed, or the running Tome is older than
+    /// version 22 and can't say.
+    pub signer: String,
+}
+
+/// What a package's `tome.sig` says ([`PackageInfo::signature`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Signature {
+    /// No `tome.sig`.
+    None,
+    /// Signed, and the files are as signed: [`PackageInfo::signer`] is the key.
+    Valid,
+    /// There is a `tome.sig`, but it's malformed or doesn't match the files.
+    Invalid,
+}
+
+/// A `.tome` package as [`Tome::verify_package`] reads it, by Tome's own rules.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PackageInfo {
+    pub id: String,
+    /// As written in its `tome.mod.json`.
+    pub version: String,
+    /// Whether it would run here (its dependencies aside), as
+    /// [`Tome::check_metadata`] says; [`PackageInfo::reason`] says why not.
+    pub compatible: bool,
+    pub signature: Signature,
+    /// The key of a valid `tome.sig` (standard base64); "" otherwise.
+    pub signer: String,
+    /// What Tome approves it by and `tome.sig` signs: the SHA-256 of its
+    /// files (64 lowercase hex digits). "" if it can't be hashed as an
+    /// installed mod is, which Tome never allows.
+    pub code_hash: String,
+    /// The SHA-256 of its `tome.mod.json`.
+    pub metadata_sha256: String,
+    /// Why it isn't [`compatible`](PackageInfo::compatible), and why an
+    /// invalid signature is; "" if neither.
+    pub reason: String,
 }
 
 /// What [`Tome::check_metadata`] says of a `tome.mod.json`.
@@ -137,6 +176,50 @@ impl Tome {
         }
     }
 
+    /// Reads a `.tome` package (a file anywhere, before it's installed) with
+    /// Tome's own reader and rules: its id and version, whether it would run
+    /// here, its code hash and who signed it. Nothing is written or run.
+    /// The hash and signature are what Tome checks once the file is in
+    /// [`Tome::mods_dir`]. `Err(reason)` for a file Tome couldn't install (not
+    /// a package, no valid `tome.mod.json`, too large), or if the running
+    /// Tome is older than version 22. Reads the whole file: call it off the
+    /// main thread for a large package.
+    pub fn verify_package(self, path: &str) -> core::result::Result<PackageInfo, String> {
+        if self.require(22).is_err() {
+            return Err("this Tome can't read packages (it's older than API version 22)".into());
+        }
+        let f = self
+            .api
+            .verify_package
+            .ok_or_else(|| String::from("this Tome can't read packages"))?;
+        let path = cstr(path).map_err(|_| String::from("the path has a NUL byte"))?;
+        let mut info: sys::tome_package_info = unsafe { core::mem::zeroed() };
+        info.size = size_of::<sys::tome_package_info>() as u32;
+        let mut error = vec![0u8; 1024];
+        let r = unsafe { f(path.as_ptr(), &mut info, error.as_mut_ptr() as *mut c_char, error.len()) };
+        match r {
+            1 => Ok(PackageInfo {
+                id: fixed(&info.id),
+                version: fixed(&info.version),
+                compatible: info.compatible == 1,
+                signature: match info.signature {
+                    1 => Signature::Valid,
+                    2 => Signature::Invalid,
+                    _ => Signature::None,
+                },
+                signer: fixed(&info.signer),
+                code_hash: fixed(&info.code_hash),
+                metadata_sha256: fixed(&info.metadata_sha256),
+                reason: fixed(&info.reason),
+            }),
+            0 => {
+                let end = error.iter().position(|&b| b == 0).unwrap_or(error.len());
+                Err(String::from_utf8_lossy(&error[..end]).into_owned())
+            }
+            _ => Err("bad arguments".into()),
+        }
+    }
+
     /// The folder mods are installed in (`tome/mods`). Put a new mod
     /// together elsewhere ([`Tome::config_dir`]) and move it in whole
     /// (`std::fs::rename`), so Tome never reads half of it. A mod with code
@@ -177,6 +260,12 @@ impl Tome {
     }
 }
 
+/// A NUL-terminated string in a fixed array of `c_char`.
+fn fixed(bytes: &[c_char]) -> String {
+    let bytes: Vec<u8> = bytes.iter().take_while(|&&b| b != 0).map(|&b| b as u8).collect();
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
 unsafe fn mod_info(m: &sys::tome_mod_info) -> ModInfo {
     let state = match m.state {
         0 => ModState::Active,
@@ -207,6 +296,7 @@ unsafe fn mod_info(m: &sys::tome_mod_info) -> ModInfo {
             sync_required: m.sync_required != 0,
             restart_pending: m.restart_pending != 0,
             provides,
+            signer: text(m.signer).into_owned(),
         }
     }
 }

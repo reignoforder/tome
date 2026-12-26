@@ -4,6 +4,7 @@
 // (intermod.cpp), Tome's own settings (tome_settings.cpp), and the parts of
 // restarting that need no game window (restart.cpp).
 #include "harness.h"
+#include "signing.h"
 #include "test.h"
 
 #include "api.h"
@@ -885,7 +886,7 @@ TEST(host_versions_and_installed_mods) {
     CHECK(api != nullptr);
     if (!api) return;
     CHECK(tome_has_mod_list(api));
-    CHECK_EQ(api->api_version, 21u);
+    CHECK_EQ(api->api_version, 22u);
 
     // Versions, by Tome's rules; the details are in tests/test_version.cpp.
     int32_t order = 5;
@@ -1088,3 +1089,101 @@ TEST(host_background_mute_round_trip) {
     DestroyWindow(window);
     CHECK(!home.exists(L"tome\\background-mute.flag"));
 }
+
+// API version 22: who signed an installed mod.
+TEST(host_installed_mods_report_their_signer) {
+    Home home;
+    CHECK(home.install_mod("hello"));
+    CHECK(home.install_mod("crash"));
+    const std::string key = host::sign_crash(home, 7);
+    Session session;
+    const tome_api* api = start(home, session);
+    CHECK(api != nullptr);
+    if (!api) return;
+    CHECK_EQ(api->api_version, 22u);
+    CHECK(tome_has_verify_package(api));
+    tome_mod mod;
+    mod.id = "tester";
+    std::vector<tome_mod_info> list = list_all(api, &mod);
+    const tome_mod_info* crash = find_mod(list, "crash");
+    const tome_mod_info* hello = find_mod(list, "hello");
+    CHECK(crash && hello);
+    if (!crash || !hello) return;
+    CHECK(tome_mod_info_signer(crash) != nullptr);
+    CHECK_EQ(std::string(tome_mod_info_signer(crash)), key);
+    CHECK_EQ(std::string(tome_mod_info_signer(hello)), std::string());
+    // A struct from before version 22 has no such field.
+    tome_mod_info old = *crash;
+    old.size = static_cast<uint32_t>(offsetof(tome_mod_info, signer));
+    CHECK(tome_mod_info_signer(&old) == nullptr);
+}
+
+namespace {
+
+std::string build_path(const char* relative) {
+    return tome::narrow(host::win_path(std::string(TOME_TEST_BUILD_DIR) + "/" + relative));
+}
+
+} // namespace
+
+TEST(host_verify_package) {
+    Home home;
+    Session session;
+    const tome_api* api = start(home, session);
+    CHECK(api != nullptr);
+    if (!api) return;
+    char error[256];
+    tome_package_info info;
+
+    // A package without tome.sig.
+    std::memset(&info, 0xCC, sizeof(info));
+    info.size = sizeof(info);
+    const std::string hello = build_path("packages/hello.tome");
+    CHECK_EQ(api->verify_package(hello.c_str(), &info, error, sizeof(error)), 1);
+    CHECK_EQ(std::string(error), std::string());
+    CHECK_EQ(std::string(info.id), std::string("hello"));
+    CHECK(info.version[0] != '\0');
+    CHECK_EQ(info.signature, static_cast<int32_t>(TOME_SIGNATURE_NONE));
+    CHECK_EQ(std::string(info.signer), std::string());
+    CHECK_EQ(std::strlen(info.code_hash), static_cast<size_t>(64));
+    CHECK_EQ(std::strlen(info.metadata_sha256), static_cast<size_t>(64));
+    CHECK_EQ(info.compatible, 1);
+
+    // Not a package, or no file.
+    CHECK(home.write(L"tome\\junk.tome", "this is not a zip"));
+    const std::string junk = tome::narrow(home.paths().tome_dir) + "\\junk.tome";
+    CHECK_EQ(api->verify_package(junk.c_str(), &info, error, sizeof(error)), 0);
+    CHECK(error[0] != '\0');
+    CHECK_EQ(std::string(info.id), std::string());  // cleared
+    CHECK_EQ(api->verify_package(junk.c_str(), &info, nullptr, 0), 0);  // no buffer for the error
+    const std::string missing = build_path("packages/not-a-package.tome");
+    CHECK_EQ(api->verify_package(missing.c_str(), &info, error, sizeof(error)), 0);
+    CHECK(error[0] != '\0');
+
+    // Bad arguments.
+    CHECK_EQ(api->verify_package(nullptr, &info, error, sizeof(error)), -1);
+    CHECK_EQ(api->verify_package("", &info, error, sizeof(error)), -1);
+    CHECK_EQ(api->verify_package(hello.c_str(), nullptr, error, sizeof(error)), -1);
+    info.size = sizeof(info) - 1;
+    CHECK_EQ(api->verify_package(hello.c_str(), &info, error, sizeof(error)), -1);
+}
+
+#ifdef TOME_TEST_SIGNED
+TEST(host_verify_signed_package_agrees_with_the_installed_mod) {
+    // packages/crash.tome: tome_package(crash SIGN_KEY host/test-signing.key).
+    Home home;
+    Session session;
+    const tome_api* api = start(home, session);
+    CHECK(api != nullptr);
+    if (!api) return;
+    char error[256];
+    tome_package_info info;
+    info.size = sizeof(info);
+    const std::string crash = build_path("packages/crash.tome");
+    CHECK_EQ(api->verify_package(crash.c_str(), &info, error, sizeof(error)), 1);
+    CHECK_EQ(info.signature, static_cast<int32_t>(TOME_SIGNATURE_VALID));
+    CHECK_EQ(std::string(info.signer), std::string("IVL40Zt5HSRFMkLhXy6rbLfP+ntqXtMAl5YOBpiB2xI="));
+    CHECK_EQ(std::string(info.id), std::string("crash"));
+    CHECK_EQ(info.reason[0], '\0');
+}
+#endif
